@@ -16,7 +16,16 @@ __pycache__/
 
 # Runtime outputs & caches
 logs/
-data/
 cache/
 *.log
 remote_url.txt
+
+# Sensitive session & cache exclusions
+data/webview_cache/
+data/webview_cache*/
+data/auth_vault.json
+data/auth_vault_backup/
+data/raw/
+data/*.log
+data/*.txt
+data/*.ps1
