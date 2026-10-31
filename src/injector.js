@@ -1,6 +1,6 @@
 (function() {
   // =========================================================================
-  // PIERRE'S POWER SCRAPER — ZERO-OCCLUSION FLOATING DOCK & VECTOR EXTRACTOR
+  // PIERRE'S POWER SCRAPER — ZERO-OCCLUSION FLOATING DOCK & ENBRIDGE EXTRACTOR
   // =========================================================================
 
   // 1. Host Guard: Prevent entrapment on localhost / 127.0.0.1 static landing cards
@@ -12,9 +12,33 @@
     return;
   }
 
-  // 2. In-Window Navigation Lock: Keep 100% of interactions inside this single window
-  window.open = function(url) {
+  // 2. In-Window Navigation Lock & OAuth Whitelist
+  // Preserves Google Sign-In popups/background refreshes while trapping all other navigations
+  const originalWindowOpen = window.open;
+  const OAUTH_DOMAINS = [
+    'accounts.google.com',
+    'apis.google.com',
+    'googleapis.com',
+    'firebaseapp.com',
+    'google.com',
+    'gstatic.com'
+  ];
+
+  function isOAuthUrl(url) {
+    if (!url) return false;
+    try {
+      const parsed = new URL(url, window.location.href);
+      return OAUTH_DOMAINS.some(d => parsed.hostname.includes(d));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  window.open = function(url, target, features) {
     if (url) {
+      if (isOAuthUrl(url)) {
+        return originalWindowOpen ? originalWindowOpen.call(window, url, target, features) : window;
+      }
       window.location.assign(url);
     }
     return window;
@@ -23,6 +47,9 @@
   document.addEventListener('click', function(e) {
     const anchor = e.target.closest('a[target="_blank"]');
     if (anchor && anchor.href) {
+      if (isOAuthUrl(anchor.href)) {
+        return; // Allow Google OAuth token refresh / popups
+      }
       e.preventDefault();
       window.location.assign(anchor.href);
     }
@@ -33,7 +60,6 @@
     try {
       let acted = false;
 
-      // Find checkbox: standard input, role=checkbox, id, class, or adjacent to label
       const checkboxSelectors = [
         '#terms-gate-checkbox',
         '.terms-gate-checkbox',
@@ -51,7 +77,6 @@
         }
       }
 
-      // Fallback: search by text "I agree to the Terms of Use"
       if (!checkbox) {
         const allElements = Array.from(document.querySelectorAll('label, div, p, span'));
         const labelEl = allElements.find(el => el.textContent && el.textContent.includes('I agree to the Terms of Use'));
@@ -74,7 +99,6 @@
         }
       }
 
-      // Find Accept & continue button
       const buttonSelectors = ['.terms-gate-accept', 'button[type="submit"]'];
       let acceptBtn = null;
       for (const sel of buttonSelectors) {
@@ -99,7 +123,6 @@
         acted = true;
       }
 
-      // Fallback: If modal dialog or terms gate overlay is lingering, hide it
       const modalElements = Array.from(document.querySelectorAll('div, section')).filter(el => {
         const txt = el.textContent || '';
         return txt.includes('Interconnection Agreement') && (
@@ -116,7 +139,6 @@
         }
       }
 
-      // Remove any lingering black full-screen backdrop overlays that keep screen black
       const overlays = document.querySelectorAll('.modal-backdrop, [class*="overlay"], [class*="backdrop"]');
       overlays.forEach(o => {
         if (o.style && o.style.position === 'fixed' && !o.id.includes('pierre')) {
@@ -131,10 +153,8 @@
     }
   }
 
-  // Run immediately
   autoAcceptAgreement();
 
-  // Long-lived polling loop for async hydration
   let agreementPollAttempts = 0;
   const agreementObserver = setInterval(() => {
     agreementPollAttempts++;
@@ -147,7 +167,6 @@
     }
   }, 250);
 
-  // MutationObserver for instantaneous reaction when Next.js attaches the modal
   try {
     const domObserver = new MutationObserver((mutations) => {
       for (const m of mutations) {
@@ -168,7 +187,28 @@
     setTimeout(() => domObserver.disconnect(), 25000);
   } catch (e) {}
 
-  // 4. Define Corridor Presets (Zero panel=closed override)
+  // 4. Enbridge ($ENB) Dual View Corridors & Preset Definitions
+  const ENB_VIEWS = [
+    {
+      name: 'ENB Great Lakes / Dawn Gas Hub / Line 5 & 9',
+      tag: 'Dawn/L5/L9',
+      lat: 43.8,
+      lng: -81.2,
+      z: 5.6,
+      sub: 'Dawn Gas Storage ➔ Parkway GTA & Line 5/9'
+    },
+    {
+      name: 'ENB Western Mainline / BC Gas / Calgary HQ',
+      tag: 'Mainline/BC',
+      lat: 52.5,
+      lng: -114.0,
+      z: 5.3,
+      sub: 'Edmonton/Hardisty ➔ Superior & BC Westcoast'
+    }
+  ];
+
+  let enbViewIndex = 0;
+
   const CORRIDORS = [
     { name: 'QC ➔ NY (CHPE)', label: 'QC ➔ NY', tag: 'CHPE', lat: 44.8, lng: -74.2, z: 7.0 },
     { name: 'ON ➔ NYISO (Nuclear)', label: 'ON ➔ NYISO', tag: 'Nuclear', lat: 43.8, lng: -78.8, z: 7.0 },
@@ -180,7 +220,177 @@
 
   let activeCorridor = CORRIDORS[5]; // Default to Macro CAN-US
 
-  // 5. Inject Non-Intrusive Floating Dock Styles
+  // 5. Embedded Fallback GeoJSON for Enbridge Infrastructure
+  const EMBEDDED_ENBRIDGE_GEOJSON = {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge Dawn-Parkway System",
+          "system": "Enbridge Gas Transmission",
+          "commodity": "Natural Gas",
+          "capacity": "4.8 Bcf/d",
+          "stroke": "#f59e0b",
+          "stroke_width": 3.8,
+          "description": "Dawn Storage Hub ➔ Parkway Gate (GTA) ➔ Ottawa & St. Lawrence tie"
+        },
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-82.2120, 42.5915], [-81.9420, 42.7230], [-81.2450, 42.9840],
+            [-80.7480, 43.1420], [-80.0520, 43.3210], [-79.8035, 43.5820],
+            [-79.4163, 43.7615], [-78.8986, 43.9120], [-77.3450, 44.1800],
+            [-75.6972, 45.4215]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge BC Westcoast Pipeline",
+          "system": "BC Pipeline",
+          "commodity": "Natural Gas",
+          "capacity": "3.6 Bcf/d",
+          "stroke": "#f59e0b",
+          "stroke_width": 3.2,
+          "description": "Fort Nelson/Fort St. John ➔ Vancouver & Huntingdon/Sumas US Export"
+        },
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-122.6972, 58.8050], [-120.8520, 56.2520], [-122.7497, 53.9171],
+            [-122.1480, 52.1420], [-121.4420, 49.3820], [-122.2740, 49.0010]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge Western Liquids Mainline",
+          "system": "Mainline System (Lines 1-4)",
+          "commodity": "Crude Oil / NGLs",
+          "capacity": "~3.0 Million bpd",
+          "stroke": "#ea580c",
+          "stroke_width": 4.0,
+          "description": "Edmonton/Hardisty ➔ Gretna ➔ Clearbrook ➔ Superior Hub"
+        },
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-113.4938, 53.5461], [-111.2625, 52.6620], [-109.1350, 51.9210],
+            [-104.6189, 50.4452], [-101.2540, 49.7420], [-97.5620, 49.0020],
+            [-95.4320, 47.6910], [-92.1042, 46.7208]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge Line 5 (Superior to Sarnia)",
+          "system": "Line 5",
+          "commodity": "Light Crude & NGLs",
+          "capacity": "540,000 bpd",
+          "stroke": "#f97316",
+          "stroke_width": 3.2,
+          "description": "Superior Hub ➔ Straits of Mackinac ➔ Sarnia Refineries"
+        },
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-92.1042, 46.7208], [-89.5820, 46.5410], [-87.4120, 46.0210],
+            [-84.7350, 45.8210], [-84.6230, 45.1420], [-83.9420, 43.6120],
+            [-82.4066, 42.9745]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge Line 9 (Sarnia to Montreal)",
+          "system": "Line 9 Reversal",
+          "commodity": "Crude Oil",
+          "capacity": "300,000 bpd",
+          "stroke": "#c2410c",
+          "stroke_width": 3.0,
+          "description": "Sarnia ➔ Westover ➔ Montreal Petrochemical Refineries"
+        },
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-82.4066, 42.9745], [-81.2450, 42.9840], [-80.0520, 43.3210],
+            [-79.8035, 43.5820], [-78.8986, 43.9120], [-77.3450, 44.1800],
+            [-75.6972, 45.4215], [-73.5673, 45.5017]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Dawn Underground Gas Storage Hub",
+          "type": "Major Storage Hub",
+          "capacity": "281 Bcf working storage",
+          "location": "Lambton County, ON",
+          "marker_color": "#f59e0b"
+        },
+        "geometry": { "type": "Point", "coordinates": [-82.2120, 42.5915] }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Hardisty Crude Terminal",
+          "type": "Liquids Export Hub",
+          "capacity": "3.1M bbl storage",
+          "location": "Hardisty, AB",
+          "marker_color": "#ea580c"
+        },
+        "geometry": { "type": "Point", "coordinates": [-111.2625, 52.6620] }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Enbridge Corporate Headquarters",
+          "type": "Executive HQ",
+          "location": "Calgary, AB",
+          "marker_color": "#eab308"
+        },
+        "geometry": { "type": "Point", "coordinates": [-114.0708, 51.0486] }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Sarnia Terminal & 80 MW Solar",
+          "type": "Refinery Link / Solar PV",
+          "capacity": "80 MW Solar + Line 5/9 junction",
+          "location": "Sarnia, ON",
+          "marker_color": "#10b981"
+        },
+        "geometry": { "type": "Point", "coordinates": [-82.4066, 42.9745] }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "Superior Terminal Hub",
+          "type": "Liquids Interchange",
+          "location": "Superior, WI",
+          "marker_color": "#ea580c"
+        },
+        "geometry": { "type": "Point", "coordinates": [-92.1042, 46.7208] }
+      }
+    ]
+  };
+
+  async function resolveEnbridgeGeoJSON() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.get_enbridge_geojson) {
+      try {
+        const data = await window.pywebview.api.get_enbridge_geojson();
+        if (data && data.features && data.features.length > 0) return data;
+      } catch (e) {}
+    }
+    return EMBEDDED_ENBRIDGE_GEOJSON;
+  }
+
+  // 6. Inject Non-Intrusive Floating Dock Styles
   function injectStyles() {
     if (document.getElementById('pierre-floating-dock-style')) return;
 
@@ -193,13 +403,13 @@
         left: 50%;
         transform: translateX(-50%);
         z-index: 99999;
-        background: rgba(15, 23, 42, 0.92);
+        background: rgba(15, 23, 42, 0.94);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         border: 1px solid rgba(56, 189, 248, 0.28);
         border-radius: 12px;
         padding: 7px 12px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), 0 0 15px rgba(6, 182, 212, 0.15);
+        box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7), 0 0 16px rgba(6, 182, 212, 0.15);
         display: flex;
         align-items: center;
         gap: 10px;
@@ -337,25 +547,33 @@
         color: #ffffff;
       }
 
-      .pierre-login-btn {
-        background: rgba(245, 158, 11, 0.15);
-        border: 1px solid rgba(245, 158, 11, 0.4);
-        color: #fbbf24;
-        border-radius: 7px;
-        padding: 5px 9px;
-        font-size: 11px;
-        font-weight: 600;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        white-space: nowrap;
-        transition: all 0.18s ease;
+      /* Highlighted ENB Core Pill */
+      .pierre-enb-pill {
+        background: linear-gradient(135deg, rgba(217, 119, 6, 0.22), rgba(180, 83, 9, 0.35)) !important;
+        border: 1px solid #f59e0b !important;
+        color: #fef08a !important;
+        font-weight: 700 !important;
+        box-shadow: 0 0 10px rgba(245, 158, 11, 0.3);
       }
-      .pierre-login-btn:hover {
-        background: rgba(245, 158, 11, 0.25);
-        color: #fef3c7;
-        border-color: #f59e0b;
+      .pierre-enb-pill:hover {
+        background: linear-gradient(135deg, rgba(217, 119, 6, 0.35), rgba(180, 83, 9, 0.5)) !important;
+        border-color: #fbbf24 !important;
+        box-shadow: 0 0 15px rgba(245, 158, 11, 0.6);
+        transform: translateY(-1px);
+      }
+      .pierre-enb-pill.active {
+        background: linear-gradient(135deg, #d97706, #b45309) !important;
+        border-color: #fde047 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 16px rgba(245, 158, 11, 0.7) !important;
+      }
+      .pierre-enb-pill .pill-tag {
+        background: rgba(0, 0, 0, 0.4) !important;
+        color: #fde047 !important;
+      }
+      .pierre-enb-pill.active .pill-tag {
+        background: rgba(255, 255, 255, 0.25) !important;
+        color: #ffffff !important;
       }
 
       .pierre-export-btn {
@@ -408,17 +626,36 @@
         0%, 100% { opacity: 1; transform: scale(1); }
         50% { opacity: 0.45; transform: scale(0.85); }
       }
+
+      /* Enbridge Interactive Tooltip Card */
+      #pierre-enb-tooltip {
+        position: fixed;
+        bottom: 74px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 99998;
+        background: rgba(15, 23, 42, 0.95);
+        backdrop-filter: blur(12px);
+        border: 1px solid #f59e0b;
+        border-radius: 8px;
+        padding: 8px 14px;
+        color: #f8fafc;
+        font-size: 11px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+        display: none;
+        align-items: center;
+        gap: 10px;
+      }
     `;
     document.head.appendChild(style);
   }
 
-  // 6. Construct & Render Floating Dock DOM
+  // 7. Render Floating Command Dock
   function renderFloatingDock() {
     if (document.getElementById('pierre-floating-dock')) return;
 
     injectStyles();
 
-    // Purge deprecated bars if present
     const oldTop = document.getElementById('pierre-top-bar');
     if (oldTop) oldTop.remove();
     const oldSide = document.getElementById('pierre-sidebar');
@@ -456,6 +693,13 @@
         </div>
 
         <div class="pierre-pills-strip" id="pierre-pills-strip">
+          <!-- Featured ENB Core Pill -->
+          <button class="pierre-pill pierre-enb-pill" id="pierre-enb-btn" title="Click to cycle ENB Dawn/L5/L9 ➔ Western Mainline & toggle pipeline vectors">
+            <span>🛢️ ENB Core</span>
+            <span class="pill-tag" id="pierre-enb-tag">Dawn/L5/L9</span>
+          </button>
+
+          <!-- 6 Grid Presets -->
           ${CORRIDORS.map((c, idx) => `
             <button class="pierre-pill ${idx === 5 ? 'active' : ''}" data-index="${idx}" title="${c.name} (${c.lat}, ${c.lng})">
               <span>${c.label}</span>
@@ -463,15 +707,6 @@
             </button>
           `).join('')}
         </div>
-
-        <button id="pierre-login-btn" class="pierre-login-btn" title="OpenGridWorks Account / Sign In">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-            <polyline points="10 17 15 12 10 7"></polyline>
-            <line x1="15" y1="12" x2="3" y2="12"></line>
-          </svg>
-          <span>Sign In</span>
-        </button>
 
         <button id="pierre-export-btn" class="pierre-export-btn" title="Extract live Mapbox vector features and left-panel DOM summary">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -505,18 +740,6 @@
     if (miniBadge) {
       miniBadge.addEventListener('click', () => {
         dock.classList.remove('minimized');
-      });
-    }
-
-    // Sign-In Handler
-    const loginBtn = document.getElementById('pierre-login-btn');
-    if (loginBtn) {
-      loginBtn.addEventListener('click', () => {
-        if (window.location.pathname.includes('sign-in')) {
-          window.location.href = '/power-plants?lat=49.5&lng=-96.0&z=3.8&layers=tx,datacenters,hpoints,rowTx,rowSubs';
-        } else {
-          window.location.assign('/sign-in');
-        }
       });
     }
 
@@ -563,19 +786,27 @@
       });
     }
 
-    // Bind Corridor Pills with Memory Pan + Single-Window Assign Fallback
-    document.querySelectorAll('.pierre-pill').forEach(pill => {
+    // Bind ENB Core Click
+    const enbBtn = document.getElementById('pierre-enb-btn');
+    if (enbBtn) {
+      enbBtn.addEventListener('click', () => {
+        handleEnbridgeClick();
+      });
+    }
+
+    // Bind Standard Corridor Pills
+    document.querySelectorAll('.pierre-pill[data-index]').forEach(pill => {
       pill.addEventListener('click', () => {
         const idx = parseInt(pill.getAttribute('data-index'), 10);
         navigateCorridor(CORRIDORS[idx]);
       });
     });
 
-    // Bind Export Button
+    // Bind Snapshot Export
     bindExportButton();
   }
 
-  // 7. Discover Mapbox / MapLibre GL Instance
+  // 8. Discover Mapbox / MapLibre GL Instance
   function findMapboxMap() {
     if (window.map && typeof window.map.queryRenderedFeatures === 'function') return window.map;
     if (window._map && typeof window._map.queryRenderedFeatures === 'function') return window._map;
@@ -643,11 +874,174 @@
     return null;
   }
 
-  // 8. Reliable Single-Window Camera Navigation (In-Memory -> PushState -> In-Window Assign Fallback)
+  // 9. Inject Enbridge Pipeline & Hub Layers onto Mapbox Canvas
+  async function ensureEnbridgeMapLayers(map) {
+    if (!map || typeof map.addSource !== 'function') return;
+
+    try {
+      const SOURCE_ID = 'enbridge-corridors-source';
+      const LINES_LAYER_ID = 'enbridge-pipeline-lines';
+      const GLOW_LAYER_ID = 'enbridge-pipeline-glow';
+      const NODES_LAYER_ID = 'enbridge-nodes-circles';
+
+      if (!map.getSource(SOURCE_ID)) {
+        const geojson = await resolveEnbridgeGeoJSON();
+
+        map.addSource(SOURCE_ID, {
+          type: 'geojson',
+          data: geojson
+        });
+
+        // 1. Neon Glow under pipeline routes
+        map.addLayer({
+          id: GLOW_LAYER_ID,
+          type: 'line',
+          source: SOURCE_ID,
+          filter: ['==', '$type', 'LineString'],
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+            'visibility': 'visible'
+          },
+          paint: {
+            'line-color': ['coalesce', ['get', 'stroke'], '#f59e0b'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 12],
+            'line-opacity': 0.4,
+            'line-blur': 3
+          }
+        });
+
+        // 2. Central high-contrast pipeline line
+        map.addLayer({
+          id: LINES_LAYER_ID,
+          type: 'line',
+          source: SOURCE_ID,
+          filter: ['==', '$type', 'LineString'],
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+            'visibility': 'visible'
+          },
+          paint: {
+            'line-color': ['coalesce', ['get', 'stroke'], '#f59e0b'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 2.5, 8, 4.5],
+            'line-opacity': 0.95
+          }
+        });
+
+        // 3. Strategic Node Circles (Dawn, Hardisty, Sarnia, Calgary)
+        map.addLayer({
+          id: NODES_LAYER_ID,
+          type: 'circle',
+          source: SOURCE_ID,
+          filter: ['==', '$type', 'Point'],
+          layout: {
+            'visibility': 'visible'
+          },
+          paint: {
+            'circle-color': ['coalesce', ['get', 'marker_color'], '#eab308'],
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 8],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff',
+            'circle-opacity': 0.95
+          }
+        });
+
+        map.on('mouseenter', LINES_LAYER_ID, () => map.getCanvas().style.cursor = 'pointer');
+        map.on('mouseleave', LINES_LAYER_ID, () => map.getCanvas().style.cursor = '');
+        map.on('mouseenter', NODES_LAYER_ID, () => map.getCanvas().style.cursor = 'pointer');
+        map.on('mouseleave', NODES_LAYER_ID, () => map.getCanvas().style.cursor = '');
+
+        console.log('[Pierre HUD] Enbridge pipeline vector layer successfully injected into Mapbox GL.');
+      } else {
+        // Ensure visible
+        map.setLayoutProperty(LINES_LAYER_ID, 'visibility', 'visible');
+        map.setLayoutProperty(GLOW_LAYER_ID, 'visibility', 'visible');
+        map.setLayoutProperty(NODES_LAYER_ID, 'visibility', 'visible');
+      }
+    } catch (err) {
+      console.warn('[Pierre HUD] Notice injecting Enbridge layers:', err);
+    }
+  }
+
+  // 10. ENB Core Click Handler: Cycles Views & Attaches Pipeline Vectors
+  async function handleEnbridgeClick() {
+    const enbBtn = document.getElementById('pierre-enb-btn');
+    const enbTag = document.getElementById('pierre-enb-tag');
+
+    // Deselect other pills and mark ENB active
+    document.querySelectorAll('.pierre-pill').forEach(pill => pill.classList.remove('active'));
+    if (enbBtn) enbBtn.classList.add('active');
+
+    const view = ENB_VIEWS[enbViewIndex];
+    enbViewIndex = (enbViewIndex + 1) % ENB_VIEWS.length;
+    const nextView = ENB_VIEWS[enbViewIndex];
+
+    if (enbTag) {
+      enbTag.textContent = nextView.tag;
+    }
+
+    activeCorridor = {
+      name: `Enbridge ($ENB) ${view.name}`,
+      lat: view.lat,
+      lng: view.lng,
+      z: view.z
+    };
+
+    // Clean URL update preserving existing layers & ensuring panel stays open
+    const urlObj = new URL(window.location.href);
+    const existingLayers = urlObj.searchParams.get('layers') || 'tx,datacenters,hpoints,rowTx,rowSubs';
+    urlObj.searchParams.delete('panel');
+    urlObj.searchParams.set('lat', view.lat.toFixed(4));
+    urlObj.searchParams.set('lng', view.lng.toFixed(4));
+    urlObj.searchParams.set('z', view.z.toFixed(1));
+    urlObj.searchParams.set('layers', existingLayers);
+
+    const targetUrl = urlObj.toString();
+
+    // 1. Direct in-memory map pan & layer injection
+    const map = findMapboxMap();
+    let pannedInMemory = false;
+    if (map) {
+      await ensureEnbridgeMapLayers(map);
+
+      if (typeof map.flyTo === 'function') {
+        try {
+          map.flyTo({
+            center: [view.lng, view.lat],
+            zoom: view.z,
+            essential: true
+          });
+          pannedInMemory = true;
+        } catch (err) {
+          console.warn('[Pierre HUD] flyTo notice:', err);
+        }
+      }
+    }
+
+    // 2. Dispatch pushState and popstate
+    window.history.pushState({}, '', targetUrl);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    // 3. Fallback: assign in-window if map did not pan
+    if (!pannedInMemory) {
+      setTimeout(() => {
+        const currentUrl = window.location.href;
+        if (!currentUrl.includes(`lat=${view.lat.toFixed(4)}`)) {
+          window.location.assign(targetUrl);
+        }
+      }, 350);
+    }
+  }
+
+  // 11. Standard Corridor Camera Navigation
   function navigateCorridor(corridor) {
     activeCorridor = corridor;
 
-    document.querySelectorAll('.pierre-pill').forEach(pill => {
+    const enbBtn = document.getElementById('pierre-enb-btn');
+    if (enbBtn) enbBtn.classList.remove('active');
+
+    document.querySelectorAll('.pierre-pill[data-index]').forEach(pill => {
       const idx = parseInt(pill.getAttribute('data-index'), 10);
       pill.classList.toggle('active', CORRIDORS[idx].name === corridor.name);
     });
@@ -655,7 +1049,6 @@
     const urlObj = new URL(window.location.href);
     const existingLayers = urlObj.searchParams.get('layers') || 'tx,datacenters,hpoints,rowTx,rowSubs';
 
-    // Strictly ensure &panel=closed is NEVER set
     urlObj.searchParams.delete('panel');
     urlObj.searchParams.set('lat', corridor.lat.toFixed(4));
     urlObj.searchParams.set('lng', corridor.lng.toFixed(4));
@@ -664,7 +1057,6 @@
 
     const targetUrl = urlObj.toString();
 
-    // 1. Direct in-memory map pan if available
     const map = findMapboxMap();
     let pannedInMemory = false;
     if (map && typeof map.flyTo === 'function') {
@@ -680,11 +1072,9 @@
       }
     }
 
-    // 2. Dispatch pushState and popstate
     window.history.pushState({}, '', targetUrl);
     window.dispatchEvent(new PopStateEvent('popstate'));
 
-    // 3. Fallback: if map did not pan in-memory, assign inside the exact same window
     if (!pannedInMemory) {
       setTimeout(() => {
         const currentUrl = window.location.href;
@@ -695,7 +1085,7 @@
     }
   }
 
-  // 9. Deep Vector & Left-Panel DOM Scraper
+  // 12. Deep Vector & Left-Panel DOM Scraper
   function scrapeLeftPanelSummary() {
     const summary = {
       is_open: false,
@@ -765,6 +1155,7 @@
         transmission_lines: [],
         datacenters: [],
         substations: [],
+        enbridge_assets: [],
         rendered_features: [],
         summary_metrics: { note: 'Mapbox instance not directly hookable via DOM' }
       };
@@ -777,6 +1168,7 @@
       const lines = [];
       const datacenters = [];
       const substations = [];
+      const enbridgeAssets = [];
       const deduplicated = [];
 
       let totalCapacityMW = 0;
@@ -789,7 +1181,7 @@
         const lowerLayer = (layerId + ' ' + sourceLayer).toLowerCase();
 
         if (/background|water|transit|landcover|landuse|hillshade|building|admin|boundary-/.test(lowerLayer) &&
-            !/power|plant|grid|line|sub|trans|dc|center|energy/.test(lowerLayer)) {
+            !/power|plant|grid|line|sub|trans|dc|center|energy|enbridge/.test(lowerLayer)) {
           continue;
         }
 
@@ -817,6 +1209,7 @@
         const capMW = parseFloat(props.capacity_mw || props.capacity || props.mw || props.total_mw || props.Capacity || props.MW || 0) || 0;
         if (capMW > 0) totalCapacityMW += capMW;
 
+        const isEnbridge = lowerLayer.includes('enbridge') || pStr.includes('enbridge') || props.ticker === 'ENB';
         const isPlant = /plant|gen|power|fuel|solar|wind|hydro|nuclear|gas|coal|biomass|generator/.test(lowerLayer) ||
                         /plant|generator|capacity_mw|fuel_type|primsource/.test(pStr);
         const isLine = /line|tx|transmission|kv|circuit|wire|rowtx/.test(lowerLayer) ||
@@ -826,7 +1219,16 @@
         const isSub = /sub|substation|rowsubs|switchyard/.test(lowerLayer) ||
                       /substation|sub_type/.test(pStr);
 
-        if (isPlant) {
+        if (isEnbridge) {
+          enbridgeAssets.push({
+            name: props.name || 'Enbridge Infrastructure',
+            type: props.type || props.system || 'Pipeline/Hub',
+            commodity: props.commodity || 'Hydrocarbons/Renewables',
+            capacity: props.capacity || null,
+            coordinates: coords,
+            properties: props
+          });
+        } else if (isPlant) {
           plants.push({
             id: feat.id,
             name: props.name || props.plant_name || props.NAME || props.facility || 'Power Plant',
@@ -869,6 +1271,7 @@
         transmission_lines: lines.slice(0, 1000),
         datacenters: datacenters.slice(0, 500),
         substations: substations.slice(0, 500),
+        enbridge_assets: enbridgeAssets,
         rendered_features: deduplicated,
         summary_metrics: {
           total_rendered_features: deduplicated.length,
@@ -876,6 +1279,7 @@
           lines_count: lines.length,
           datacenters_count: datacenters.length,
           substations_count: substations.length,
+          enbridge_assets_count: enbridgeAssets.length,
           total_capacity_mw_sum: Math.round(totalCapacityMW * 100) / 100
         }
       };
@@ -886,13 +1290,14 @@
         transmission_lines: [],
         datacenters: [],
         substations: [],
+        enbridge_assets: [],
         rendered_features: [],
         summary_metrics: { error: err.message }
       };
     }
   }
 
-  // 10. Export Vector Snapshot Handler
+  // 13. Export Vector Snapshot Handler
   function bindExportButton() {
     const exportBtn = document.getElementById('pierre-export-btn');
     if (!exportBtn || exportBtn.hasAttribute('data-bound')) return;
@@ -955,6 +1360,7 @@
           transmission_lines: vectorData.transmission_lines,
           datacenters: vectorData.datacenters,
           substations: vectorData.substations,
+          enbridge_assets: vectorData.enbridge_assets,
           rendered_features: vectorData.rendered_features
         };
 
@@ -1010,7 +1416,7 @@
     });
   }
 
-  // 11. Initial Render & Persistent DOM Watchdog (re-mounts if Next.js re-renders)
+  // 14. Initial Render & Persistent DOM Watchdog
   renderFloatingDock();
 
   setInterval(() => {
@@ -1019,5 +1425,5 @@
     }
   }, 1500);
 
-  console.log('[Pierre HUD] Single-Window Floating Command Dock mounted successfully.');
+  console.log('[Pierre HUD] Single-Window Floating Command Dock mounted with ENB Core integration.');
 })();

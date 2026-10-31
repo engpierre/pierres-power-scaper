@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 import webview
 
 # Configure logging
@@ -22,6 +23,7 @@ DATA_DIR = BASE_DIR / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"
 STORAGE_PATH = DATA_DIR / "webview_cache"
 INJECTOR_PATH = BASE_DIR / "src" / "injector.js"
+ENBRIDGE_GEOJSON_PATH = DATA_DIR / "enbridge_corridors.geojson"
 
 # Map position: Focused on Canada / Northern US macro corridor (native filter drawer open)
 INITIAL_URL = (
@@ -32,19 +34,20 @@ INITIAL_URL = (
 
 
 def preflight_webview_cleanup(storage_dir: Path) -> Path:
-    """Pre-flight check: clears orphaned locks and zombie WebView2 processes to guarantee clean launch."""
+    """Pre-flight check: clears orphaned main.py instances while strictly preserving active Google OAuth profile."""
     try:
+        current_pid = os.getpid()
         cleanup_ps = (
-            'Get-CimInstance Win32_Process | '
-            'Where-Object { ($_.Name -eq "msedgewebview2.exe" -and $_.CommandLine -like "*pierres_power_scraper*") -or '
-            '($_.CommandLine -like "*pierres_power_scraper*main.py*" -and $_.ProcessId -ne $PID) } | '
-            'Stop-Process -Force -ErrorAction SilentlyContinue'
+            f'Get-CimInstance Win32_Process | '
+            f'Where-Object {{ ($_.CommandLine -like "*pierres_power_scraper*main.py*") -and ($_.ProcessId -ne {current_pid}) }} | '
+            f'Stop-Process -Force -ErrorAction SilentlyContinue'
         )
         subprocess.run(
             ["powershell", "-NoProfile", "-Command", cleanup_ps],
             capture_output=True,
-            timeout=6
+            timeout=5
         )
+        time.sleep(0.8)
     except Exception as e:
         logger.warning("Notice during process pre-flight cleanup: %s", e)
 
@@ -54,11 +57,9 @@ def preflight_webview_cleanup(storage_dir: Path) -> Path:
             lockfile.unlink(missing_ok=True)
             logger.info("Cleared stale WebView2 profile lockfile.")
         except Exception as e:
-            logger.warning("Could not unlink lockfile (%s). Falling back to isolated cache.", e)
-            fallback_dir = storage_dir.parent / f"webview_cache_{os.getpid()}"
-            fallback_dir.mkdir(parents=True, exist_ok=True)
-            return fallback_dir
+            logger.warning("Lockfile could not be unlinked (%s); keeping profile active.", e)
 
+    # ALWAYS return permanent storage_dir so Pierre's Google OAuth session is never reset
     return storage_dir
 
 
@@ -68,6 +69,17 @@ class PowerScraperAPI:
     def __init__(self, output_dir: Path):
         self.output_dir = output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
+
+    def get_enbridge_geojson(self) -> dict:
+        """Return the pre-compiled Enbridge pipelines & assets GeoJSON."""
+        try:
+            if ENBRIDGE_GEOJSON_PATH.is_file():
+                with open(ENBRIDGE_GEOJSON_PATH, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            return {"type": "FeatureCollection", "features": []}
+        except Exception as e:
+            logger.error("Error loading Enbridge GeoJSON: %s", e)
+            return {"type": "FeatureCollection", "features": [], "error": str(e)}
 
     def save_snapshot(self, payload: dict) -> dict:
         """Persist captured corridor, rendered vector features, and DOM telemetry to disk."""
@@ -79,6 +91,8 @@ class PowerScraperAPI:
                 .replace("➔", "to")
                 .replace("/", "-")
                 .replace(":", "-")
+                .replace("🛢️", "enb")
+                .strip("_")
                 .lower()
             )
             target_file = self.output_dir / f"{corridor_slug}_{timestamp}.json"
@@ -162,7 +176,7 @@ def main():
     STORAGE_PATH.mkdir(parents=True, exist_ok=True)
     RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Run pre-flight cleanup to prevent black screen lock contention
+    # Run pre-flight cleanup to prevent black screen lock contention while preserving OAuth
     active_storage_path = preflight_webview_cleanup(STORAGE_PATH)
 
     # Initialize Python <-> JS API Bridge
@@ -183,16 +197,16 @@ def main():
     # Resilient event binding across pywebview versions
     window.events.loaded += lambda *args, **kwargs: inject_custom_hud(window)
 
-    # Graceful exit watchdog to allow WebView2 to flush IndexedDB & session cookies
+    # Graceful exit watchdog to allow WebView2 to flush IndexedDB & Google session cookies
     def on_closed():
-        logger.info("Window closed. Allowing WebView2 to flush storage...")
+        logger.info("Window closed cleanly. Allowing WebView2 to flush Google session cookies to disk...")
         timer = threading.Timer(1.5, lambda: os._exit(0))
         timer.daemon = True
         timer.start()
 
     window.events.closed += on_closed
 
-    # private_mode=False and storage_path preserve all login cookies and session tokens
+    # private_mode=False and persistent storage_path preserve all Google OAuth cookies and session tokens permanently
     webview.start(
         gui="edgechromium",
         debug=args.debug,

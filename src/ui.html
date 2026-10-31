@@ -274,6 +274,10 @@
       </div>
 
       <div class="pierre-pills-strip" id="pierre-pills-strip">
+        <button class="pierre-pill" style="background: linear-gradient(135deg, rgba(217, 119, 6, 0.22), rgba(180, 83, 9, 0.35)); border: 1px solid #f59e0b; color: #fef08a; font-weight: 700;" onclick="handleEnbridgeClick()" title="Enbridge ($ENB) Dawn/L5/L9 ➔ Western Mainline">
+          <span>🛢️ ENB Core</span>
+          <span class="pill-tag" id="pierre-enb-tag" style="background: rgba(0,0,0,0.4); color: #fde047;">Dawn/L5/L9</span>
+        </button>
         <button class="pierre-pill" onclick="navigateCorridor(this, 0)" title="Quebec ➔ NY / NE (CHPE)">
           <span>QC ➔ NY</span>
           <span class="pill-tag">CHPE</span>
@@ -299,15 +303,6 @@
           <span class="pill-tag">CAN-US</span>
         </button>
       </div>
-
-      <button id="pierre-login-btn" class="pierre-pill" style="background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: #fbbf24;" onclick="handleSignIn()" title="OpenGridWorks Account / Sign In">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-          <polyline points="10 17 15 12 10 7"></polyline>
-          <line x1="15" y1="12" x2="3" y2="12"></line>
-        </svg>
-        <span>Sign In</span>
-      </button>
 
       <button id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local Python data/raw folder">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">

@@ -1,0 +1,331 @@
+{
+  "type": "FeatureCollection",
+  "name": "Enbridge Core Corridors & Strategic Hubs",
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Dawn-Parkway System",
+        "system": "Enbridge Gas Transmission",
+        "operator": "Enbridge Gas Inc.",
+        "ticker": "ENB",
+        "commodity": "Natural Gas",
+        "type": "Gas Pipeline",
+        "capacity": "Dawn-to-Parkway 4.8 Bcf/d",
+        "status": "Operational",
+        "stroke": "#f59e0b",
+        "stroke_width": 3.5,
+        "description": "Crucial gas supply artery connecting Dawn Hub to the Greater Toronto Area (Parkway) and TC Energy / Trans Québec ties."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-82.2120, 42.5915],
+          [-81.9420, 42.7230],
+          [-81.2450, 42.9840],
+          [-80.7480, 43.1420],
+          [-80.0520, 43.3210],
+          [-79.8035, 43.5820],
+          [-79.4163, 43.7615],
+          [-78.8986, 43.9120],
+          [-77.3450, 44.1800],
+          [-75.6972, 45.4215]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge BC Westcoast Gas Transmission",
+        "system": "BC Pipeline",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "commodity": "Natural Gas",
+        "type": "Gas Pipeline",
+        "capacity": "3.6 Bcf/d",
+        "status": "Operational",
+        "stroke": "#f59e0b",
+        "stroke_width": 3.0,
+        "description": "Transports Montney / Horn River basin gas south to Vancouver, BC interior, and US Pacific Northwest (Huntingdon/Sumas export node)."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-122.6972, 58.8050],
+          [-120.8520, 56.2520],
+          [-122.7497, 53.9171],
+          [-122.1480, 52.1420],
+          [-121.4420, 49.3820],
+          [-122.2740, 49.0010]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Algonquin / Maritimes Gas Link",
+        "system": "Algonquin Gas Transmission / M&NE",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "commodity": "Natural Gas",
+        "type": "Gas Pipeline",
+        "capacity": "3.1 Bcf/d",
+        "status": "Operational",
+        "stroke": "#d97706",
+        "stroke_width": 2.5,
+        "description": "Northeast US gas backbone linking New Jersey, New York, Rhode Island, and Massachusetts with Canadian Maritimes."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-74.0060, 40.7128],
+          [-73.5420, 41.2420],
+          [-71.4128, 41.8240],
+          [-71.0589, 42.3601],
+          [-70.2553, 43.6615],
+          [-68.7778, 44.8016],
+          [-67.2830, 45.1910],
+          [-66.0633, 45.2733]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Western Liquids Mainline",
+        "system": "Mainline System (Lines 1, 2, 3, 4)",
+        "operator": "Enbridge Pipelines Inc.",
+        "ticker": "ENB",
+        "commodity": "Crude Oil / NGLs",
+        "type": "Liquids Pipeline",
+        "capacity": "~3.0 Million bpd",
+        "status": "Operational",
+        "stroke": "#ea580c",
+        "stroke_width": 3.8,
+        "description": "Primary heavy and light crude export mainline connecting Western Canadian oil sands production to Midwest refineries and Superior hub."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-113.4938, 53.5461],
+          [-111.2625, 52.6620],
+          [-109.1350, 51.9210],
+          [-104.6189, 50.4452],
+          [-101.2540, 49.7420],
+          [-97.5620, 49.0020],
+          [-95.4320, 47.6910],
+          [-92.1042, 46.7208]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Line 5 (Superior to Sarnia)",
+        "system": "Mainline System (Line 5)",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "commodity": "Light Crude & NGLs",
+        "type": "Liquids Pipeline",
+        "capacity": "540,000 bpd",
+        "status": "Operational",
+        "stroke": "#f97316",
+        "stroke_width": 3.2,
+        "description": "Transports light crude and natural gas liquids through Upper Michigan, the Straits of Mackinac, and Lower Michigan directly into Sarnia refineries."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-92.1042, 46.7208],
+          [-89.5820, 46.5410],
+          [-87.4120, 46.0210],
+          [-84.7350, 45.8210],
+          [-84.6230, 45.1420],
+          [-83.9420, 43.6120],
+          [-82.4066, 42.9745]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Line 9 (Sarnia to Montreal)",
+        "system": "Line 9 Reversal",
+        "operator": "Enbridge Pipelines Inc.",
+        "ticker": "ENB",
+        "commodity": "Crude Oil",
+        "type": "Liquids Pipeline",
+        "capacity": "300,000 bpd",
+        "status": "Operational",
+        "stroke": "#c2410c",
+        "stroke_width": 3.0,
+        "description": "Flows eastward from Sarnia through Ontario to Montreal refineries, providing supply security for Quebec manufacturing and petrochemical hubs."
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-82.4066, 42.9745],
+          [-81.2450, 42.9840],
+          [-80.0520, 43.3210],
+          [-79.8035, 43.5820],
+          [-78.8986, 43.9120],
+          [-77.3450, 44.1800],
+          [-75.6972, 45.4215],
+          [-73.5673, 45.5017]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Enbridge Corporate Headquarters",
+        "facility": "Global HQ",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "type": "Corporate Node",
+        "location": "Calgary, Alberta",
+        "marker_color": "#eab308",
+        "marker_size": "large",
+        "description": "Executive headquarters and global pipeline dispatch operations."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-114.0708, 51.0486]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hardisty Crude Hub & Terminal",
+        "facility": "Major Liquids Hub",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "type": "Storage & Terminal",
+        "capacity": "3.1M bbl storage capacity",
+        "location": "Hardisty, Alberta",
+        "marker_color": "#ea580c",
+        "marker_size": "large",
+        "description": "Primary crude collection hub for Western Canadian export."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-111.2625, 52.6620]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Dawn Underground Gas Storage Hub",
+        "facility": "Dawn Hub",
+        "operator": "Enbridge Gas Inc.",
+        "ticker": "ENB",
+        "type": "Strategic Storage Hub",
+        "capacity": "281 Bcf working storage capacity",
+        "location": "Dresden / Lambton County, Ontario",
+        "marker_color": "#f59e0b",
+        "marker_size": "large",
+        "description": "The major natural gas trading and underground storage hub in North America, feeding Ontario and the US Northeast."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-82.2120, 42.5915]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Sarnia Terminal & Solar Project",
+        "facility": "Refinery Link & 80 MW Solar",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "type": "Refinery Hub / Solar Generation",
+        "capacity": "80 MW Solar PV + Terminal",
+        "location": "Sarnia, Ontario",
+        "marker_color": "#10b981",
+        "marker_size": "medium",
+        "description": "Terminus of Line 5, start of Line 9, and site of Enbridge 80 MW solar generation."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-82.4066, 42.9745]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Underwood Wind Facility",
+        "facility": "Ontario Wind Power",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "type": "Renewable Generation",
+        "capacity": "181.5 MW (110 turbines)",
+        "location": "Bruce County, Ontario",
+        "marker_color": "#10b981",
+        "marker_size": "medium",
+        "description": "Major utility-scale wind farm supplying southern Ontario power grid."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-81.5280, 44.2980]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Lac-Alfred Wind Project",
+        "facility": "Quebec Wind Power",
+        "operator": "Enbridge & EDF",
+        "ticker": "ENB",
+        "type": "Renewable Generation",
+        "capacity": "300 MW (150 turbines)",
+        "location": "Bas-Saint-Laurent / Gaspésie, Quebec",
+        "marker_color": "#10b981",
+        "marker_size": "medium",
+        "description": "One of the largest wind facilities in Canada, tied to Hydro-Québec grid."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-67.7500, 48.4600]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Superior Terminal Hub",
+        "facility": "Great Lakes Marine & Pipeline Hub",
+        "operator": "Enbridge Inc.",
+        "ticker": "ENB",
+        "type": "Liquids Interchange",
+        "capacity": "Multi-pipeline junction",
+        "location": "Superior, Wisconsin",
+        "marker_color": "#ea580c",
+        "marker_size": "large",
+        "description": "Key Midwest transfer hub linking Western Canadian lines with Line 5, Line 6, and Line 14."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-92.1042, 46.7208]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parkway Gate Station",
+        "facility": "GTA Delivery Junction",
+        "operator": "Enbridge Gas Inc.",
+        "ticker": "ENB",
+        "type": "Gas Gate Station",
+        "capacity": "Major metropolitan delivery",
+        "location": "Milton / Mississauga, Ontario",
+        "marker_color": "#f59e0b",
+        "marker_size": "medium",
+        "description": "High-volume delivery gate station feeding the Greater Toronto Area demand center."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-79.8035, 43.5820]
+      }
+    }
+  ]
+}
