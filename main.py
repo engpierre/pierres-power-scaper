@@ -34,6 +34,13 @@ RAW_DATA_DIR = DATA_DIR / "raw"
 STORAGE_PATH = DATA_DIR / "webview_cache"
 INJECTOR_PATH = BASE_DIR / "src" / "injector.js"
 ENBRIDGE_GEOJSON_PATH = DATA_DIR / "enbridge_corridors.geojson"
+AUTH_VAULT_PATH = DATA_DIR / "auth_vault.json"
+AUTH_BACKUP_DIR = DATA_DIR / "auth_vault_backup"
+
+# Explicitly lock Private Mode to False in pywebview settings to preserve cookies & localStorage
+webview.settings['PRIVATE_MODE'] = False
+if hasattr(webview, '_state'):
+    webview._state['private_mode'] = False
 
 # Map position: Focused on Canada / Northern US macro corridor (native filter drawer open)
 INITIAL_URL = (
@@ -80,6 +87,7 @@ class PowerScraperAPI:
     def __init__(self, output_dir: Path):
         self.output_dir = output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        AUTH_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
     def get_enbridge_geojson(self) -> dict:
         """Return the pre-compiled Enbridge pipelines & assets GeoJSON."""
@@ -91,6 +99,71 @@ class PowerScraperAPI:
         except Exception as e:
             logger.error("Error loading Enbridge GeoJSON: %s", e)
             return {"type": "FeatureCollection", "features": [], "error": str(e)}
+
+    def save_auth_vault(self, payload: dict) -> dict:
+        """Persist frontend localStorage/cookie tokens to auth vault on disk."""
+        try:
+            with open(AUTH_VAULT_PATH, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            token_count = len(payload.get("localStorage", {}))
+            logger.info("Auth Vault locked & persisted: %d keys saved.", token_count)
+            self.backup_fs_auth_vault()
+            return {"status": "success", "keys_saved": token_count}
+        except Exception as e:
+            logger.error("Failed to save auth vault: %s", e)
+            return {"status": "error", "message": str(e)}
+
+    def load_auth_vault(self) -> dict:
+        """Retrieve persisted auth tokens for instant frontend session recovery."""
+        try:
+            if AUTH_VAULT_PATH.is_file():
+                with open(AUTH_VAULT_PATH, "r", encoding="utf-8") as f:
+                    vault = json.load(f)
+                logger.info("Auth Vault loaded for session restoration.")
+                return vault
+            return {}
+        except Exception as e:
+            logger.error("Failed to load auth vault: %s", e)
+            return {}
+
+    def backup_fs_auth_vault(self) -> None:
+        """Create filesystem snapshot of WebView2 Cookies and Local Storage databases."""
+        try:
+            default_dir = STORAGE_PATH / "EBWebView" / "Default"
+            cookies_file = default_dir / "Network" / "Cookies"
+            if cookies_file.is_file() and cookies_file.stat().st_size > 0:
+                dest_cookies = AUTH_BACKUP_DIR / "Cookies"
+                import shutil
+                shutil.copy2(cookies_file, dest_cookies)
+
+            ls_dir = default_dir / "Local Storage" / "leveldb"
+            if ls_dir.is_dir():
+                dest_ls = AUTH_BACKUP_DIR / "leveldb"
+                dest_ls.mkdir(parents=True, exist_ok=True)
+                import shutil
+                for item in ls_dir.iterdir():
+                    if item.is_file():
+                        try:
+                            shutil.copy2(item, dest_ls / item.name)
+                        except Exception:
+                            pass
+            logger.info("Filesystem Auth Vault snapshot successfully created.")
+        except Exception as e:
+            logger.warning("Filesystem Auth Vault backup notice: %s", e)
+
+    def restore_fs_auth_vault(self) -> None:
+        """Restore Cookies from backup vault if corrupted or missing."""
+        try:
+            default_net = STORAGE_PATH / "EBWebView" / "Default" / "Network"
+            cookies_file = default_net / "Network" / "Cookies"
+            backup_cookies = AUTH_BACKUP_DIR / "Cookies"
+            if (not cookies_file.is_file() or cookies_file.stat().st_size == 0) and backup_cookies.is_file():
+                default_net.mkdir(parents=True, exist_ok=True)
+                import shutil
+                shutil.copy2(backup_cookies, default_net / "Cookies")
+                logger.info("Restored Cookies database from Auth Vault backup.")
+        except Exception as e:
+            logger.warning("Filesystem Auth Vault restore notice: %s", e)
 
     def save_snapshot(self, payload: dict) -> dict:
         """Persist captured corridor, rendered vector features, and DOM telemetry to disk."""
@@ -186,12 +259,14 @@ def main():
     # Ensure cache and raw output directories exist
     STORAGE_PATH.mkdir(parents=True, exist_ok=True)
     RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    AUTH_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
     # Run pre-flight cleanup to prevent black screen lock contention while preserving OAuth
     active_storage_path = preflight_webview_cleanup(STORAGE_PATH)
 
     # Initialize Python <-> JS API Bridge
     scraper_api = PowerScraperAPI(RAW_DATA_DIR)
+    scraper_api.restore_fs_auth_vault()
 
     window = webview.create_window(
         title="Pierre's Power Scraper — Canada & Northern US",
@@ -208,12 +283,13 @@ def main():
     # Resilient event binding across pywebview versions
     window.events.loaded += lambda *args, **kwargs: inject_custom_hud(window)
 
-    # Graceful exit watchdog to allow WebView2 to flush IndexedDB & Google session cookies
+    # Graceful exit watchdog: backup session vault without premature hard-exit
     def on_closed():
-        logger.info("Window closed cleanly. Allowing WebView2 to flush Google session cookies to disk...")
-        timer = threading.Timer(1.5, lambda: os._exit(0))
-        timer.daemon = True
-        timer.start()
+        logger.info("Window closed. Flushing Auth Vault snapshot to disk...")
+        try:
+            scraper_api.backup_fs_auth_vault()
+        except Exception as e:
+            logger.warning("Auth Vault exit flush notice: %s", e)
 
     window.events.closed += on_closed
 

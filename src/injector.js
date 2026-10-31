@@ -55,7 +55,101 @@
     }
   }, true);
 
-  // 3. Ultra-Resilient Auto-Accept "Interconnection Agreement" Modal Gate
+  // 3. TrustedHTML Safe Assignment Helper (bypasses CSP restrictions on external sites like submarinecablemap.com)
+  function setSafeHTML(element, htmlString) {
+    if (!element) return;
+    if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
+      try {
+        let policy = window.__pierreTrustedPolicy;
+        if (!policy) {
+          try {
+            policy = window.trustedTypes.createPolicy('pierrePolicy', {
+              createHTML: (s) => s
+            });
+          } catch (e) {
+            policy = window.trustedTypes.defaultPolicy || { createHTML: (s) => s };
+          }
+          window.__pierreTrustedPolicy = policy;
+        }
+        element.innerHTML = policy.createHTML(htmlString);
+        return;
+      } catch (err) {
+        console.warn('[Pierre HUD] TrustedHTML policy notice, falling back to DOMParser:', err);
+      }
+    }
+
+    try {
+      element.innerHTML = htmlString;
+    } catch (err) {
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlString, 'text/html');
+        element.replaceChildren(...doc.body.childNodes);
+      } catch (fallbackErr) {
+        console.error('[Pierre HUD] Failed to assign safe HTML:', fallbackErr);
+      }
+    }
+  }
+
+  // 4. Auth Vault Sync Engine (guarantees Clerk / Google OAuth token persistence across restarts)
+  const AUTH_KEY_PATTERNS = ['clerk', '__clerk', 'jwt', 'token', 'session', 'auth', 'user', 'ogw'];
+
+  function extractAuthTokens() {
+    const tokens = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const lower = key.toLowerCase();
+        if (AUTH_KEY_PATTERNS.some(p => lower.includes(p))) {
+          tokens[key] = localStorage.getItem(key);
+        }
+      }
+    } catch (e) {}
+    return tokens;
+  }
+
+  async function syncAuthVaultToDisk() {
+    if (!window.location.hostname.includes('opengridworks.com')) return;
+    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save_auth_vault) return;
+    const tokens = extractAuthTokens();
+    if (Object.keys(tokens).length === 0) return;
+    try {
+      await window.pywebview.api.save_auth_vault({
+        timestamp: new Date().toISOString(),
+        hostname: window.location.hostname,
+        localStorage: tokens,
+        cookie: document.cookie
+      });
+    } catch (e) {}
+  }
+
+  async function restoreAuthVaultFromDisk() {
+    if (!window.location.hostname.includes('opengridworks.com')) return;
+    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.load_auth_vault) return;
+    try {
+      const vault = await window.pywebview.api.load_auth_vault();
+      if (!vault || !vault.localStorage) return;
+      let restored = 0;
+      for (const [key, val] of Object.entries(vault.localStorage)) {
+        if (!localStorage.getItem(key) && val) {
+          localStorage.setItem(key, val);
+          restored++;
+        }
+      }
+      if (restored > 0) {
+        console.log(`[Pierre HUD] Restored ${restored} auth tokens from Auth Vault.`);
+        window.dispatchEvent(new Event('storage'));
+      }
+    } catch (e) {}
+  }
+
+  setTimeout(restoreAuthVaultFromDisk, 600);
+  setInterval(syncAuthVaultToDisk, 4000);
+  window.addEventListener('beforeunload', syncAuthVaultToDisk);
+  window.addEventListener('pagehide', syncAuthVaultToDisk);
+
+  // 5. Ultra-Resilient Auto-Accept "Interconnection Agreement" Modal Gate
   function autoAcceptAgreement() {
     try {
       let acted = false;
@@ -494,6 +588,71 @@
         border-color: #38bdf8;
       }
 
+      /* Navigation Group Controls */
+      .pierre-nav-group {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .pierre-nav-btn {
+        background: rgba(30, 41, 59, 0.85);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        color: #38bdf8;
+        padding: 5px 9px;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        transition: all 0.18s ease;
+      }
+      .pierre-nav-btn:hover {
+        background: #0284c7;
+        color: #ffffff;
+        border-color: #7dd3fc;
+        transform: translateY(-1px);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+      }
+      .pierre-nav-btn:active {
+        transform: translateY(0);
+      }
+
+      .pierre-home-btn {
+        background: linear-gradient(135deg, rgba(6, 182, 212, 0.18), rgba(2, 132, 199, 0.32));
+        border-color: #06b6d4;
+        color: #e0f2fe;
+      }
+      .pierre-home-btn:hover {
+        background: linear-gradient(135deg, #0284c7, #0369a1);
+        border-color: #38bdf8;
+        color: #ffffff;
+      }
+      .pierre-home-btn.external-alert {
+        background: linear-gradient(135deg, #0284c7, #0891b2) !important;
+        border: 1.5px solid #38bdf8 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 14px rgba(6, 182, 212, 0.8) !important;
+        animation: pierrePulse 1.8s infinite;
+      }
+
+      .pierre-external-badge {
+        background: rgba(245, 158, 11, 0.2);
+        border: 1px solid #f59e0b;
+        color: #fef08a;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 10px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
       .pierre-pills-strip {
         display: flex;
         align-items: center;
@@ -664,7 +823,9 @@
     const dock = document.createElement('div');
     dock.id = 'pierre-floating-dock';
 
-    dock.innerHTML = `
+    const isExternalDomain = !window.location.hostname.includes('opengridworks.com');
+
+    const dockHtml = `
       <!-- Minimized compact badge -->
       <div class="pierre-mini-badge" id="pierre-mini-badge" title="Click to expand Pierre HUD">
         <div class="pierre-status-dot"></div>
@@ -691,6 +852,29 @@
           <span>⚡ Pierre HUD</span>
           <button class="pierre-toggle-btn" id="pierre-minimize-btn" title="Minimize to tiny badge">[–]</button>
         </div>
+
+        <!-- Navigation Controls: Back & Return to Grid -->
+        <div class="pierre-nav-group">
+          <button id="pierre-back-btn" class="pierre-nav-btn" title="Go back to previous page (history.back())">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            <span>Back</span>
+          </button>
+          <button id="pierre-home-btn" class="pierre-nav-btn pierre-home-btn ${isExternalDomain ? 'external-alert' : ''}" title="Return to OpenGridWorks Power Plants Home">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+            <span>Return to Grid</span>
+          </button>
+        </div>
+
+        ${isExternalDomain ? `
+          <div class="pierre-external-badge" title="Viewing external reference: ${window.location.hostname}">
+            <span>🌐 External: ${window.location.hostname.replace('www.', '')}</span>
+          </div>
+        ` : ''}
 
         <div class="pierre-pills-strip" id="pierre-pills-strip">
           <!-- Featured ENB Core Pill -->
@@ -724,7 +908,25 @@
       </div>
     `;
 
+    setSafeHTML(dock, dockHtml);
     document.body.appendChild(dock);
+
+    // Wire Navigation Handlers
+    const backBtn = document.getElementById('pierre-back-btn');
+    if (backBtn) {
+      backBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.history.back();
+      });
+    }
+
+    const homeBtn = document.getElementById('pierre-home-btn');
+    if (homeBtn) {
+      homeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.location.href = 'https://opengridworks.com/power-plants?lat=49.5&lng=-96.0&z=3.8&layers=tx,datacenters,hpoints,rowTx,rowSubs';
+      });
+    }
 
     // Minimize & Expand Handling
     const minimizeBtn = document.getElementById('pierre-minimize-btn');
@@ -974,6 +1176,13 @@
     if (enbBtn) enbBtn.classList.add('active');
 
     const view = ENB_VIEWS[enbViewIndex];
+
+    // Cross-Domain Recovery: If outside OpenGridWorks (e.g. submarinecablemap.com), navigate back to Grid
+    if (!window.location.hostname.includes('opengridworks.com')) {
+      window.location.href = `https://opengridworks.com/power-plants?lat=${view.lat.toFixed(4)}&lng=${view.lng.toFixed(4)}&z=${view.z.toFixed(1)}&layers=tx,datacenters,hpoints,rowTx,rowSubs`;
+      return;
+    }
+
     enbViewIndex = (enbViewIndex + 1) % ENB_VIEWS.length;
     const nextView = ENB_VIEWS[enbViewIndex];
 
@@ -1036,6 +1245,12 @@
 
   // 11. Standard Corridor Camera Navigation
   function navigateCorridor(corridor) {
+    // Cross-Domain Recovery: If outside OpenGridWorks, jump back to Grid at selected corridor
+    if (!window.location.hostname.includes('opengridworks.com')) {
+      window.location.href = `https://opengridworks.com/power-plants?lat=${corridor.lat.toFixed(4)}&lng=${corridor.lng.toFixed(4)}&z=${corridor.z.toFixed(1)}&layers=tx,datacenters,hpoints,rowTx,rowSubs`;
+      return;
+    }
+
     activeCorridor = corridor;
 
     const enbBtn = document.getElementById('pierre-enb-btn');
@@ -1408,9 +1623,9 @@
         console.error('[Pierre HUD] Snapshot export error:', err);
         alert('Snapshot error: ' + err.message);
         exportBtn.classList.remove('saving');
-        exportBtn.innerHTML = `<span>Export Failed</span>`;
+        setSafeHTML(exportBtn, `<span>Export Failed</span>`);
         setTimeout(() => {
-          exportBtn.innerHTML = `<span>📥 Export Vector Snapshot</span>`;
+          setSafeHTML(exportBtn, `<span>📥 Export Vector Snapshot</span>`);
         }, 2000);
       }
     });
