@@ -10,16 +10,26 @@ import threading
 import time
 import webview
 
-# Configure logging
+# Centralized Path Definitions
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+log_handlers = []
+try:
+    log_handlers.append(logging.FileHandler(DATA_DIR / "app.log", encoding="utf-8"))
+except Exception:
+    pass
+if sys.stderr is not None:
+    log_handlers.append(logging.StreamHandler(sys.stderr))
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=log_handlers
 )
 logger = logging.getLogger("PowerScraper")
 
 # Centralized Path Definitions
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"
 STORAGE_PATH = DATA_DIR / "webview_cache"
 INJECTOR_PATH = BASE_DIR / "src" / "injector.js"
@@ -34,30 +44,31 @@ INITIAL_URL = (
 
 
 def preflight_webview_cleanup(storage_dir: Path) -> Path:
-    """Pre-flight check: clears orphaned main.py instances while strictly preserving active Google OAuth profile."""
-    try:
-        current_pid = os.getpid()
-        cleanup_ps = (
-            f'Get-CimInstance Win32_Process | '
-            f'Where-Object {{ ($_.CommandLine -like "*pierres_power_scraper*main.py*") -and ($_.ProcessId -ne {current_pid}) }} | '
-            f'Stop-Process -Force -ErrorAction SilentlyContinue'
-        )
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command", cleanup_ps],
-            capture_output=True,
-            timeout=5
-        )
-        time.sleep(0.8)
-    except Exception as e:
-        logger.warning("Notice during process pre-flight cleanup: %s", e)
-
+    """Pre-flight check: clears stale WebView2 profile lockfile while strictly preserving active Google OAuth profile."""
     lockfile = storage_dir / "EBWebView" / "lockfile"
     if lockfile.is_file():
         try:
             lockfile.unlink(missing_ok=True)
             logger.info("Cleared stale WebView2 profile lockfile.")
+        except PermissionError:
+            logger.warning("Lockfile actively held. Attempting graceful cleanup of orphan scraper processes...")
+            try:
+                current_pid = os.getpid()
+                script = f"""
+                Get-CimInstance Win32_Process | Where-Object {{ ($_.CommandLine -like '*pierres_power_scraper*main.py*') -and ($_.ProcessId -ne {current_pid}) }} | Stop-Process -Force -ErrorAction SilentlyContinue
+                """
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                    capture_output=True,
+                    timeout=3
+                )
+                time.sleep(0.5)
+                lockfile.unlink(missing_ok=True)
+                logger.info("Successfully cleared lockfile after process cleanup.")
+            except Exception as e:
+                logger.warning("Could not unlink held lockfile: %s", e)
         except Exception as e:
-            logger.warning("Lockfile could not be unlinked (%s); keeping profile active.", e)
+            logger.warning("Lockfile cleanup note: %s", e)
 
     # ALWAYS return permanent storage_dir so Pierre's Google OAuth session is never reset
     return storage_dir
@@ -216,4 +227,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        logger.exception("Fatal unhandled exception in main: %s", e)
+        raise
