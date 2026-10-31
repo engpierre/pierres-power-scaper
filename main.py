@@ -37,8 +37,7 @@ ENBRIDGE_GEOJSON_PATH = DATA_DIR / "enbridge_corridors.geojson"
 AUTH_VAULT_PATH = DATA_DIR / "auth_vault.json"
 AUTH_BACKUP_DIR = DATA_DIR / "auth_vault_backup"
 
-# Explicitly lock Private Mode to False in pywebview settings to preserve cookies & localStorage
-webview.settings['PRIVATE_MODE'] = False
+# Explicitly lock Private Mode to False in pywebview state to preserve cookies & localStorage
 if hasattr(webview, '_state'):
     webview._state['private_mode'] = False
 
@@ -127,40 +126,57 @@ class PowerScraperAPI:
             return {}
 
     def backup_fs_auth_vault(self) -> None:
-        """Create filesystem snapshot of WebView2 Cookies and Local Storage databases."""
+        """Create filesystem snapshot of WebView2 Cookies and Local Storage databases even while actively locked."""
         try:
             default_dir = STORAGE_PATH / "EBWebView" / "Default"
             cookies_file = default_dir / "Network" / "Cookies"
             if cookies_file.is_file() and cookies_file.stat().st_size > 0:
                 dest_cookies = AUTH_BACKUP_DIR / "Cookies"
-                import shutil
-                shutil.copy2(cookies_file, dest_cookies)
+                self._copy_file_shared(cookies_file, dest_cookies)
 
             ls_dir = default_dir / "Local Storage" / "leveldb"
             if ls_dir.is_dir():
                 dest_ls = AUTH_BACKUP_DIR / "leveldb"
                 dest_ls.mkdir(parents=True, exist_ok=True)
-                import shutil
                 for item in ls_dir.iterdir():
                     if item.is_file():
-                        try:
-                            shutil.copy2(item, dest_ls / item.name)
-                        except Exception:
-                            pass
+                        self._copy_file_shared(item, dest_ls / item.name)
             logger.info("Filesystem Auth Vault snapshot successfully created.")
         except Exception as e:
             logger.warning("Filesystem Auth Vault backup notice: %s", e)
+
+    def _copy_file_shared(self, src: Path, dst: Path) -> bool:
+        """Copy file on Windows using shared read/write mode to bypass lock contention."""
+        try:
+            import ctypes
+            import msvcrt
+            import shutil
+
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.CreateFileW(
+                str(src), 0x80000000, 1 | 2 | 4, None, 3, 0x80, None
+            )
+            if handle != -1 and handle != 0xFFFFFFFF:
+                fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+                with open(fd, 'rb', closefd=True) as f_in, open(dst, 'wb') as f_out:
+                    shutil.copyfileobj(f_in, f_out)
+                return True
+            import shutil
+            shutil.copy2(src, dst)
+            return True
+        except Exception:
+            return False
 
     def restore_fs_auth_vault(self) -> None:
         """Restore Cookies from backup vault if corrupted or missing."""
         try:
             default_net = STORAGE_PATH / "EBWebView" / "Default" / "Network"
-            cookies_file = default_net / "Network" / "Cookies"
+            cookies_file = default_net / "Cookies"
             backup_cookies = AUTH_BACKUP_DIR / "Cookies"
             if (not cookies_file.is_file() or cookies_file.stat().st_size == 0) and backup_cookies.is_file():
                 default_net.mkdir(parents=True, exist_ok=True)
                 import shutil
-                shutil.copy2(backup_cookies, default_net / "Cookies")
+                shutil.copy2(backup_cookies, cookies_file)
                 logger.info("Restored Cookies database from Auth Vault backup.")
         except Exception as e:
             logger.warning("Filesystem Auth Vault restore notice: %s", e)
