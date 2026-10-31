@@ -293,16 +293,17 @@ def start_ngrok(port: int):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Pierre's Power Scraper - Web Server with ngrok Tunnel")
+    parser = argparse.ArgumentParser(description="Pierre's Power Scraper - Web Server")
     parser.add_argument("--port", type=int, default=8055, help="Port to bind (default: 8055)")
     parser.add_argument("--host", default="0.0.0.0", help="Host interface (default: 0.0.0.0)")
-    parser.add_argument("--no-tunnel", action="store_true", help="Disable ngrok tunnel launch")
+    parser.add_argument("--tunnel", "--ngrok", action="store_true", default=False, help="Enable ngrok tunnel launch (disabled by default)")
+    parser.add_argument("--no-tunnel", action="store_true", help="Explicitly disable ngrok tunnel (default behavior)")
     args = parser.parse_args()
 
     ngrok_proc = None
     remote_url = None
 
-    if not args.no_tunnel:
+    if args.tunnel and not args.no_tunnel:
         ngrok_proc, remote_url = start_ngrok(args.port)
 
     # Ensure clean UTF-8 console output on Windows
@@ -319,14 +320,14 @@ def main():
     print(f" LOCAL ACCESS:    http://localhost:{args.port}")
     if remote_url:
         print(f" REMOTE ACCESS:   {remote_url}")
-        print(" (Copy this link and open it on your office browser tomorrow!)")
+        print(" (Copy this link and open it on your office browser!)")
         try:
             with open(REMOTE_URL_FILE, "w", encoding="utf-8") as f:
                 f.write(remote_url.strip())
         except Exception:
             pass
     else:
-        print(" REMOTE ACCESS:   Tunnel not started (--no-tunnel active).")
+        print(" REMOTE ACCESS:   Tunnel disabled by default (pass --tunnel to enable ngrok).")
     print("=" * 68 + "\n")
 
 

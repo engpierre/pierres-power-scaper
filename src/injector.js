@@ -474,6 +474,8 @@
     ]
   };
 
+  const INLINE_ENBRIDGE_GEOJSON = EMBEDDED_ENBRIDGE_GEOJSON;
+
   async function resolveEnbridgeGeoJSON() {
     if (window.pywebview && window.pywebview.api && window.pywebview.api.get_enbridge_geojson) {
       try {
@@ -481,7 +483,7 @@
         if (data && data.features && data.features.length > 0) return data;
       } catch (e) {}
     }
-    return EMBEDDED_ENBRIDGE_GEOJSON;
+    return INLINE_ENBRIDGE_GEOJSON;
   }
 
   // 6. Inject Non-Intrusive Floating Dock Styles
@@ -1605,19 +1607,37 @@
           const res = await window.pywebview.api.save_snapshot(payload);
           onSaveSuccess(res);
         } else {
-          const remoteEndpoint = window.__PIERRE_API_ENDPOINT__ || 'http://localhost:8055/api/snapshot';
-          const res = await fetch(remoteEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          const data = await res.json();
-          if (data.status === 'success') {
-            onSaveSuccess(data);
-          } else {
-            alert('Export failed: ' + (data.message || 'unknown error'));
-            exportBtn.classList.remove('saving');
-          }
+          // Work Browser Standalone Mode (Fallback):
+          // Automatically triggers a native browser file download (<corridor_slug>_<timestamp>.json)
+          // via Blob and URL.createObjectURL so snapshots save cleanly to the local Downloads folder
+          // without needing ngrok or localhost:8055.
+          const date = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const timestamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+          const corridorSlug = (activeCorridor && activeCorridor.name ? activeCorridor.name : 'snapshot')
+            .replace(/ /g, '_')
+            .replace(/➔/g, 'to')
+            .replace(/\//g, '-')
+            .replace(/:/g, '-')
+            .replace(/🛢️/g, 'enb')
+            .replace(/[^a-zA-Z0-9_\-]/g, '')
+            .toLowerCase();
+          const filename = `${corridorSlug}_${timestamp}.json`;
+
+          const jsonStr = JSON.stringify(payload, null, 2);
+          const blob = new Blob([jsonStr], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 600);
+
+          onSaveSuccess({ status: 'success', filename: filename });
         }
       } catch (err) {
         console.error('[Pierre HUD] Snapshot export error:', err);
