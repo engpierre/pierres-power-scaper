@@ -7,341 +7,451 @@
   <style>
     :root {
       --bg-dark: #0a0d14;
-      --panel-bg: #0f172a;
-      --border-color: #1e293b;
       --accent-cyan: #06b6d4;
+      --accent-sky: #38bdf8;
       --accent-green: #10b981;
-      --text-main: #e2e8f0;
+      --text-main: #f8fafc;
       --text-muted: #94a3b8;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--bg-dark);
-      color: var(--text-main);
-      overflow: hidden;
+
+    html, body {
+      width: 100vw;
       height: 100vh;
-      display: flex;
-      flex-direction: column;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     }
 
-    /* Top Command Header */
-    header {
-      height: 50px;
-      background: rgba(10, 13, 20, 0.96);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border-color);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 18px;
-      z-index: 1000;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: 0.5px;
-      color: #f8fafc;
-    }
-    .brand span { color: var(--accent-cyan); }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .export-btn {
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid #334155;
-      color: #38bdf8;
-      border-radius: 6px;
-      padding: 6px 14px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      transition: all 0.2s ease;
-    }
-    .export-btn:hover {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #38bdf8;
-      transform: translateY(-1px);
-    }
-    .export-btn.saved {
-      background: rgba(16, 185, 129, 0.2);
-      border-color: var(--accent-green);
-      color: var(--accent-green);
-    }
-
-    .status-badge {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--accent-green);
-      background: rgba(16, 185, 129, 0.12);
-      padding: 4px 11px;
-      border-radius: 9999px;
-      border: 1px solid rgba(16, 185, 129, 0.25);
-    }
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      background-color: var(--accent-green);
-      border-radius: 50%;
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
-      animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(0.9); }
-    }
-
-    /* Main Workspace */
-    .workspace {
-      flex: 1;
-      display: flex;
-      position: relative;
-      height: calc(100vh - 50px);
-    }
-
-    /* Left Sidebar */
-    aside {
-      width: 310px;
-      min-width: 310px;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(10px);
-      border-right: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      z-index: 500;
-      overflow-y: auto;
-      padding: 14px;
-    }
-    .sidebar-section {
-      margin-bottom: 16px;
-    }
-    .sidebar-title {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--text-muted);
-      margin-bottom: 10px;
-      font-weight: 700;
-    }
-
-    .corridor-btn {
-      width: 100%;
-      text-align: left;
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 6px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-      cursor: pointer;
-      color: #e2e8f0;
-      transition: all 0.18s ease-in-out;
-    }
-    .corridor-btn:hover {
-      background: #27354a;
-      border-color: var(--accent-cyan);
-      transform: translateX(3px);
-    }
-    .corridor-btn.active {
-      background: #1e3a5f;
-      border-color: var(--accent-cyan);
-      box-shadow: 0 0 10px rgba(6, 182, 212, 0.25);
-    }
-    .corridor-btn .title {
-      font-size: 12.5px;
-      font-weight: 600;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .corridor-btn .title span {
-      font-size: 10.5px;
-      color: #94a3b8;
-      font-weight: 500;
-      background: rgba(148, 163, 184, 0.12);
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-    .corridor-btn .tickers {
-      font-size: 11px;
-      color: var(--accent-cyan);
-      margin-top: 4px;
-      font-weight: 500;
-    }
-    .corridor-btn .desc {
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 3px;
-    }
-
-    /* Snapshots Drawer / Status in Sidebar */
-    .snapshots-panel {
-      margin-top: auto;
-      padding-top: 14px;
-      border-top: 1px solid var(--border-color);
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-    .snapshots-list {
-      max-height: 120px;
-      overflow-y: auto;
-      margin-top: 8px;
-    }
-    .snapshot-item {
-      padding: 4px 6px;
-      border-radius: 4px;
-      background: rgba(30, 41, 59, 0.5);
-      margin-bottom: 4px;
-      display: flex;
-      justify-content: space-between;
-      color: #cbd5e1;
-    }
-
-    /* Map iframe container */
+    /* Full-Bleed Map Frame — 100% viewport, zero occlusion */
     #map-frame {
-      flex: 1;
       width: 100%;
       height: 100%;
       border: none;
+      display: block;
       background-color: var(--bg-dark);
+    }
+
+    /* Bottom-Centered Floating Command Dock */
+    #pierre-floating-dock {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 99999;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 12px;
+      padding: 7px 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), 0 0 15px rgba(6, 182, 212, 0.15);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      user-select: none;
+      transition: width 0.2s ease, padding 0.2s ease, opacity 0.2s ease;
+      max-width: 96vw;
+      box-sizing: border-box;
+    }
+
+    #pierre-floating-dock.minimized {
+      padding: 6px 12px;
+      width: auto !important;
+      min-width: 140px;
+      cursor: pointer;
+    }
+
+    #pierre-floating-dock.minimized .pierre-full-dock-content {
+      display: none !important;
+    }
+
+    #pierre-floating-dock.minimized .pierre-mini-badge {
+      display: flex !important;
+    }
+
+    .pierre-mini-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .pierre-drag-handle {
+      cursor: grab;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      padding: 2px 4px;
+      border-radius: 4px;
+      transition: color 0.15s;
+    }
+    .pierre-drag-handle:hover {
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .pierre-drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .pierre-dock-brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .pierre-dock-brand span {
+      color: #06b6d4;
+    }
+
+    .pierre-toggle-btn {
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: #94a3b8;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 2px 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      line-height: 1;
+    }
+    .pierre-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      border-color: #38bdf8;
+    }
+
+    .pierre-pills-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 2px 0;
+    }
+    .pierre-pills-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pierre-pill {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(71, 85, 105, 0.6);
+      color: #cbd5e1;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .pierre-pill:hover {
+      background: #1e293b;
+      border-color: #38bdf8;
+      color: #f8fafc;
+      transform: translateY(-1px);
+    }
+    .pierre-pill.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.4);
+    }
+    .pierre-pill .pill-tag {
+      font-size: 9.5px;
+      background: rgba(0, 0, 0, 0.35);
+      color: #7dd3fc;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 500;
+    }
+    .pierre-pill.active .pill-tag {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .pierre-export-btn {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      border: 1px solid #38bdf8;
+      color: #ffffff;
+      border-radius: 7px;
+      padding: 6px 13px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4);
+      transition: all 0.2s ease;
+    }
+    .pierre-export-btn:hover {
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+      transform: translateY(-1px);
+    }
+    .pierre-export-btn:active {
+      transform: translateY(0);
+    }
+    .pierre-export-btn.saving {
+      background: #334155;
+      border-color: #64748b;
+      color: #94a3b8;
+      cursor: wait;
+    }
+    .pierre-export-btn.saved {
+      background: linear-gradient(135deg, #059669, #047857) !important;
+      border-color: #34d399 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.6) !important;
+    }
+
+    .pierre-status-dot {
+      width: 7px;
+      height: 7px;
+      background-color: #10b981;
+      border-radius: 50%;
+      box-shadow: 0 0 6px #10b981;
+      animation: pierrePulse 2s infinite;
+      display: inline-block;
+    }
+    @keyframes pierrePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
     }
   </style>
 </head>
 <body>
 
-  <header>
-    <div class="brand">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5">
-        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-      </svg>
-      Pierre's Power Scraper <span>// CAN-US Corridor</span>
+  <!-- Full-bleed native OpenGridWorks window with interactive filter drawer open -->
+  <iframe
+    id="map-frame"
+    src="https://opengridworks.com/power-plants?lat=49.5&lng=-96.0&z=3.8&layers=tx,datacenters,hpoints,rowTx,rowSubs"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
+  </iframe>
+
+  <!-- Sleek Floating Command Dock (Zero Occlusion of left drawer or top-right toolbar) -->
+  <div id="pierre-floating-dock">
+    <!-- Minimized compact badge -->
+    <div class="pierre-mini-badge" id="pierre-mini-badge" title="Click to expand Pierre HUD">
+      <div class="pierre-status-dot"></div>
+      <span>⚡ Pierre HUD [+]</span>
     </div>
-    <div class="header-actions">
-      <button id="export-btn" class="export-btn" onclick="exportSnapshot()">
+
+    <!-- Full expanded dock content -->
+    <div class="pierre-full-dock-content" style="display: flex; align-items: center; gap: 10px; width: 100%;">
+      <div class="pierre-drag-handle" id="pierre-drag-handle" title="Drag to reposition HUD">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="8" cy="6" r="2"></circle>
+          <circle cx="16" cy="6" r="2"></circle>
+          <circle cx="8" cy="12" r="2"></circle>
+          <circle cx="16" cy="12" r="2"></circle>
+          <circle cx="8" cy="18" r="2"></circle>
+          <circle cx="16" cy="18" r="2"></circle>
+        </svg>
+      </div>
+
+      <div class="pierre-dock-brand">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span>⚡ Pierre HUD</span>
+        <button class="pierre-toggle-btn" id="pierre-minimize-btn" title="Minimize to tiny badge">[–]</button>
+      </div>
+
+      <div class="pierre-pills-strip" id="pierre-pills-strip">
+        <button class="pierre-pill" onclick="navigateCorridor(this, 0)" title="Quebec ➔ NY / NE (CHPE)">
+          <span>QC ➔ NY</span>
+          <span class="pill-tag">CHPE</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 1)" title="Ontario ➔ NYISO / MISO (Nuclear)">
+          <span>ON ➔ NYISO</span>
+          <span class="pill-tag">Nuclear</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 2)" title="Upper Midwest ➔ MISO">
+          <span>Midwest</span>
+          <span class="pill-tag">MISO</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 3)" title="Western Intertie (AB/BC ➔ PNW)">
+          <span>West Intertie</span>
+          <span class="pill-tag">AB/BC</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 4)" title="Atlantic Hub (Maritime Link)">
+          <span>Atlantic</span>
+          <span class="pill-tag">Maritime</span>
+        </button>
+        <button class="pierre-pill active" onclick="navigateCorridor(this, 5)" title="Full Cross-Border Macro CAN-US">
+          <span>Macro</span>
+          <span class="pill-tag">CAN-US</span>
+        </button>
+      </div>
+
+      <button id="pierre-login-btn" class="pierre-pill" style="background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: #fbbf24;" onclick="handleSignIn()" title="OpenGridWorks Account / Sign In">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+          <polyline points="10 17 15 12 10 7"></polyline>
+          <line x1="15" y1="12" x2="3" y2="12"></line>
+        </svg>
+        <span>Sign In</span>
+      </button>
+
+      <button id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local Python data/raw folder">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
           <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg>
-        Export Snapshot
+        <span>📥 Export Vector Snapshot</span>
       </button>
-      <div class="status-badge">
-        <div class="status-dot"></div>
-        ACTIVE TERMINAL
+
+      <div style="display: flex; align-items: center; gap: 5px; font-size: 10px; color: #10b981; font-weight: 600; padding: 2px 4px;">
+        <div class="pierre-status-dot"></div>
+        <span>LIVE</span>
       </div>
     </div>
-  </header>
-
-  <div class="workspace">
-    <aside>
-      <div class="sidebar-section">
-        <div class="sidebar-title">Border Intertie Corridors</div>
-
-        <button class="corridor-btn active" onclick="navigateTo(this, 'Quebec ➔ NY / NE CHPE', 44.8, -74.2, 7.0)">
-          <div class="title">Quebec ➔ NY / NE <span>CHPE</span></div>
-          <div class="tickers">Hydro-Québec | ES | NEE</div>
-          <div class="desc">HVDC link directly to NYC load zone.</div>
-        </button>
-
-        <button class="corridor-btn" onclick="navigateTo(this, 'Ontario ➔ NYISO / MISO Nuclear', 43.8, -78.8, 7.0)">
-          <div class="title">Ontario ➔ NYISO / MISO <span>Nuclear</span></div>
-          <div class="tickers">H.TO | CEG | BEP-UN.TO</div>
-          <div class="desc">Lake Ontario baseload & cross-border ties.</div>
-        </button>
-
-        <button class="corridor-btn" onclick="navigateTo(this, 'Upper Midwest ➔ MISO Central', 47.2, -88.5, 6.2)">
-          <div class="title">Upper Midwest ➔ MISO <span>Central</span></div>
-          <div class="tickers">FTS.TO (ITC) | DTE | XEL</div>
-          <div class="desc">Manitoba/Ontario wheeling lines into MISO.</div>
-        </button>
-
-        <button class="corridor-btn" onclick="navigateTo(this, 'Western Intertie AB/BC ➔ PNW', 50.8, -114.5, 6.5)">
-          <div class="title">Western Intertie <span>AB/BC ➔ PNW</span></div>
-          <div class="tickers">TA.TO | CPX.TO | BC Hydro</div>
-          <div class="desc">Pacific NW interties & regional gas peakers.</div>
-        </button>
-
-        <button class="corridor-btn" onclick="navigateTo(this, 'Atlantic Hub Maritime Link', 45.2, -66.5, 6.8)">
-          <div class="title">Atlantic Hub <span>Maritime Link</span></div>
-          <div class="tickers">EMA.TO | NPI.TO</div>
-          <div class="desc">Maritimes to ISO-NE flow & offshore nodes.</div>
-        </button>
-      </div>
-
-      <div class="sidebar-section">
-        <div class="sidebar-title">Macro Preset</div>
-        <button class="corridor-btn" onclick="navigateTo(this, 'Full Cross-Border Corridor', 49.0, -96.0, 4.8)">
-          <div class="title">Full Cross-Border Corridor</div>
-          <div class="desc">Macro overview: 42°N to 60°N band.</div>
-        </button>
-      </div>
-
-      <div class="snapshots-panel">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span>Recent Local Snapshots:</span>
-          <a href="/api/snapshots" target="_blank" style="color:#06b6d4; text-decoration:none;">View All ↗</a>
-        </div>
-        <div id="snapshots-list" class="snapshots-list">
-          <div style="color:#64748b; font-style:italic;">No exports in this session yet.</div>
-        </div>
-      </div>
-    </aside>
-
-    <iframe
-      id="map-frame"
-      src="https://opengridworks.com/power-plants?lat=44.8&lng=-74.2&z=7.0&layers=tx,datacenters,hpoints,rowTx,rowSubs&panel=closed"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
-    </iframe>
   </div>
 
   <script>
-    let currentCorridor = 'Quebec ➔ NY / NE CHPE';
-    let currentLat = 44.8;
-    let currentLng = -74.2;
-    let currentZoom = 7.0;
+    const CORRIDORS = [
+      { name: 'QC ➔ NY (CHPE)', lat: 44.8, lng: -74.2, z: 7.0 },
+      { name: 'ON ➔ NYISO (Nuclear)', lat: 43.8, lng: -78.8, z: 7.0 },
+      { name: 'Midwest ➔ MISO', lat: 47.2, lng: -88.5, z: 6.2 },
+      { name: 'Western Intertie', lat: 50.8, lng: -114.5, z: 6.5 },
+      { name: 'Atlantic Hub', lat: 45.2, lng: -66.5, z: 6.8 },
+      { name: 'Macro CAN-US', lat: 49.5, lng: -96.0, z: 3.8 }
+    ];
 
-    function navigateTo(btnEl, corridorName, lat, lng, zoom) {
-      currentCorridor = corridorName;
-      currentLat = lat;
-      currentLng = lng;
-      currentZoom = zoom;
+    let activeIndex = 5; // Macro default
 
-      // Update active highlight
-      document.querySelectorAll('.corridor-btn').forEach(btn => btn.classList.remove('active'));
+    // Camera Navigation without closing native panel
+    function navigateCorridor(btnEl, index) {
+      activeIndex = index;
+      const corridor = CORRIDORS[index];
+
+      // Update active pill highlight
+      document.querySelectorAll('.pierre-pill').forEach(btn => btn.classList.remove('active'));
       if (btnEl) btnEl.classList.add('active');
 
-      // Update iframe map camera
+      // Update iframe map camera with zero panel=closed override
       const frame = document.getElementById('map-frame');
       const base = 'https://opengridworks.com/power-plants';
       const layers = 'tx,datacenters,hpoints,rowTx,rowSubs';
-      frame.src = `${base}?lat=${lat}&lng=${lng}&z=${zoom}&layers=${layers}&panel=closed`;
+      frame.src = `${base}?lat=${corridor.lat}&lng=${corridor.lng}&z=${corridor.z}&layers=${layers}`;
     }
 
+    function handleSignIn() {
+      const frame = document.getElementById('map-frame');
+      if (frame.src.includes('sign-in')) {
+        const corridor = CORRIDORS[activeIndex];
+        const layers = 'tx,datacenters,hpoints,rowTx,rowSubs';
+        frame.src = `https://opengridworks.com/power-plants?lat=${corridor.lat}&lng=${corridor.lng}&z=${corridor.z}&layers=${layers}`;
+      } else {
+        frame.src = 'https://opengridworks.com/sign-in';
+      }
+    }
+
+    // Minimize & Expand Dock
+    const dock = document.getElementById('pierre-floating-dock');
+    const minimizeBtn = document.getElementById('pierre-minimize-btn');
+    const miniBadge = document.getElementById('pierre-mini-badge');
+
+    function setMinimized(minimized) {
+      if (minimized) {
+        dock.classList.add('minimized');
+      } else {
+        dock.classList.remove('minimized');
+      }
+    }
+
+    if (minimizeBtn) {
+      minimizeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMinimized(true);
+      });
+    }
+
+    if (miniBadge) {
+      miniBadge.addEventListener('click', () => {
+        setMinimized(false);
+      });
+    }
+
+    // Draggable Handle
+    const dragHandle = document.getElementById('pierre-drag-handle');
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let initialLeft = 0;
+    let initialTop = 0;
+
+    if (dragHandle) {
+      dragHandle.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        const rect = dock.getBoundingClientRect();
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        initialLeft = rect.left;
+        initialTop = rect.top;
+
+        dock.style.transform = 'none';
+        dock.style.left = `${initialLeft}px`;
+        dock.style.top = `${initialTop}px`;
+        dock.style.bottom = 'auto';
+
+        document.body.style.userSelect = 'none';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        const newLeft = Math.max(10, Math.min(window.innerWidth - dock.offsetWidth - 10, initialLeft + dx));
+        const newTop = Math.max(10, Math.min(window.innerHeight - dock.offsetHeight - 10, initialTop + dy));
+        dock.style.left = `${newLeft}px`;
+        dock.style.top = `${newTop}px`;
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isDragging) {
+          isDragging = false;
+          document.body.style.userSelect = '';
+        }
+      });
+    }
+
+    // Snapshot Exporter
     async function exportSnapshot() {
-      const btn = document.getElementById('export-btn');
+      const btn = document.getElementById('pierre-export-btn');
+      const corridor = CORRIDORS[activeIndex];
       const payload = {
-        corridor: currentCorridor,
-        lat: currentLat,
-        lng: currentLng,
-        zoom: currentZoom,
+        corridor: corridor.name,
+        viewport: {
+          lat: corridor.lat,
+          lng: corridor.lng,
+          zoom: corridor.z
+        },
         url: document.getElementById('map-frame').src,
         timestamp: new Date().toISOString()
       };
 
       try {
+        btn.classList.add('saving');
         btn.innerHTML = `<span>Saving...</span>`;
+
         const res = await fetch('/api/snapshot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -350,9 +460,9 @@
         const data = await res.json();
 
         if (data.status === 'success') {
+          btn.classList.remove('saving');
           btn.classList.add('saved');
           btn.innerHTML = `<span>✓ Saved to Home PC</span>`;
-          updateRecentList(data.file);
 
           setTimeout(() => {
             btn.classList.remove('saved');
@@ -362,28 +472,18 @@
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              Export Snapshot
+              <span>📥 Export Vector Snapshot</span>
             `;
           }, 2400);
         } else {
           alert('Save failed: ' + (data.message || 'unknown error'));
+          btn.classList.remove('saving');
         }
       } catch (err) {
         console.error('Export error:', err);
+        btn.classList.remove('saving');
         alert('Network error communicating with home PC.');
       }
-    }
-
-    function updateRecentList(filename) {
-      const list = document.getElementById('snapshots-list');
-      const cleanName = filename.split(/[\\/]/).pop();
-      const div = document.createElement('div');
-      div.className = 'snapshot-item';
-      div.innerHTML = `<span>${cleanName}</span><span>now</span>`;
-      if (list.innerHTML.includes('No exports')) {
-        list.innerHTML = '';
-      }
-      list.prepend(div);
     }
   </script>
 </body>

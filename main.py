@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import webview
@@ -22,12 +23,43 @@ RAW_DATA_DIR = DATA_DIR / "raw"
 STORAGE_PATH = DATA_DIR / "webview_cache"
 INJECTOR_PATH = BASE_DIR / "src" / "injector.js"
 
-# Map position: Focused directly on the Canada / Northern US corridor
+# Map position: Focused on Canada / Northern US macro corridor (native filter drawer open)
 INITIAL_URL = (
     "https://opengridworks.com/power-plants"
-    "?lat=45.5&lng=-73.6&z=6.5"
-    "&layers=tx,datacenters,hpoints,rowTx,rowSubs&panel=closed"
+    "?lat=49.5&lng=-96.0&z=3.8"
+    "&layers=tx,datacenters,hpoints,rowTx,rowSubs"
 )
+
+
+def preflight_webview_cleanup(storage_dir: Path) -> Path:
+    """Pre-flight check: clears orphaned locks and zombie WebView2 processes to guarantee clean launch."""
+    try:
+        cleanup_ps = (
+            'Get-CimInstance Win32_Process | '
+            'Where-Object { ($_.Name -eq "msedgewebview2.exe" -and $_.CommandLine -like "*pierres_power_scraper*") -or '
+            '($_.CommandLine -like "*pierres_power_scraper*main.py*" -and $_.ProcessId -ne $PID) } | '
+            'Stop-Process -Force -ErrorAction SilentlyContinue'
+        )
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", cleanup_ps],
+            capture_output=True,
+            timeout=6
+        )
+    except Exception as e:
+        logger.warning("Notice during process pre-flight cleanup: %s", e)
+
+    lockfile = storage_dir / "EBWebView" / "lockfile"
+    if lockfile.is_file():
+        try:
+            lockfile.unlink(missing_ok=True)
+            logger.info("Cleared stale WebView2 profile lockfile.")
+        except Exception as e:
+            logger.warning("Could not unlink lockfile (%s). Falling back to isolated cache.", e)
+            fallback_dir = storage_dir.parent / f"webview_cache_{os.getpid()}"
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+            return fallback_dir
+
+    return storage_dir
 
 
 class PowerScraperAPI:
@@ -38,23 +70,60 @@ class PowerScraperAPI:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def save_snapshot(self, payload: dict) -> dict:
-        """Persist captured map, corridor, or scraped state to disk as JSON."""
+        """Persist captured corridor, rendered vector features, and DOM telemetry to disk."""
         try:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            corridor_name = payload.get("corridor", "snapshot")
             corridor_slug = (
-                payload.get("corridor", "snapshot")
-                .replace(" ", "_")
+                corridor_name.replace(" ", "_")
                 .replace("➔", "to")
                 .replace("/", "-")
+                .replace(":", "-")
                 .lower()
             )
             target_file = self.output_dir / f"{corridor_slug}_{timestamp}.json"
+
+            # Structured schema extraction
+            structured_payload = {
+                "corridor": corridor_name,
+                "url": payload.get("url"),
+                "timestamp": payload.get("timestamp", datetime.now().isoformat()),
+                "viewport": payload.get("viewport", {}),
+                "summary_metrics": payload.get("summary_metrics", {}),
+                "panel_summary": payload.get("panel_summary", {}),
+                "plants": payload.get("plants", []),
+                "transmission_lines": payload.get("transmission_lines", []),
+                "datacenters": payload.get("datacenters", []),
+                "substations": payload.get("substations", []),
+                "rendered_features": payload.get("rendered_features", [])
+            }
+
             with open(target_file, "w", encoding="utf-8") as f:
-                json.dump(payload, f, indent=2, ensure_ascii=False)
-            logger.info("Saved corridor snapshot: %s", target_file.name)
-            return {"status": "success", "file": str(target_file)}
+                json.dump(structured_payload, f, indent=2, ensure_ascii=False)
+
+            plant_count = len(structured_payload["plants"])
+            line_count = len(structured_payload["transmission_lines"])
+            dc_count = len(structured_payload["datacenters"])
+            feat_count = len(structured_payload["rendered_features"])
+
+            logger.info(
+                "Saved Vector Snapshot for '%s' -> %s | Plants: %d, Lines: %d, DataCenters: %d, Features: %d",
+                corridor_name, target_file.name, plant_count, line_count, dc_count, feat_count
+            )
+
+            return {
+                "status": "success",
+                "file": str(target_file),
+                "filename": target_file.name,
+                "metrics": {
+                    "plants": plant_count,
+                    "transmission_lines": line_count,
+                    "datacenters": dc_count,
+                    "total_features": feat_count
+                }
+            }
         except Exception as e:
-            logger.error("Error saving snapshot: %s", e)
+            logger.error("Error saving vector snapshot: %s", e)
             return {"status": "error", "message": str(e)}
 
     def log_client_event(self, message: str) -> None:
@@ -93,15 +162,19 @@ def main():
     STORAGE_PATH.mkdir(parents=True, exist_ok=True)
     RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
+    # Run pre-flight cleanup to prevent black screen lock contention
+    active_storage_path = preflight_webview_cleanup(STORAGE_PATH)
+
     # Initialize Python <-> JS API Bridge
     scraper_api = PowerScraperAPI(RAW_DATA_DIR)
 
     window = webview.create_window(
         title="Pierre's Power Scraper — Canada & Northern US",
         url=INITIAL_URL,
-        width=1500,
-        height=950,
+        width=1920,
+        height=1080,
         resizable=True,
+        maximized=True,
         min_size=(1024, 700),
         background_color="#0a0d14",
         js_api=scraper_api
@@ -124,10 +197,9 @@ def main():
         gui="edgechromium",
         debug=args.debug,
         private_mode=False,
-        storage_path=str(STORAGE_PATH)
+        storage_path=str(active_storage_path)
     )
 
 
 if __name__ == "__main__":
     main()
-
