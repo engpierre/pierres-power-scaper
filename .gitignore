@@ -23,6 +23,8 @@ remote_url.txt
 # Sensitive session & cache exclusions
 data/webview_cache/
 data/webview_cache*/
+data/proton_session/
+data/proton_session*/
 data/auth_vault.json
 data/auth_vault_backup/
 data/raw/

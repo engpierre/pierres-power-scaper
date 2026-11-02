@@ -197,6 +197,26 @@ def index():
 
 
 
+@app.route('/api/otp', method=['GET', 'POST', 'OPTIONS'])
+def get_otp():
+    """Retrieve 6-digit verification code from Proton Mail automatically."""
+    if request.method == 'OPTIONS':
+        return {}
+    timeout = int(request.params.get('timeout', 60))
+    sender_filter = request.params.get('filter', '')
+    try:
+        from src.proton_otp import ProtonOTPClient
+        client = ProtonOTPClient(headless=True)
+        return client.get_latest_otp(
+            timeout_seconds=timeout,
+            sender_filter=sender_filter if sender_filter else None
+        )
+    except Exception as e:
+        logger.error("Failed to extract Proton OTP: %s", e)
+        response.status = 500
+        return {"status": "error", "message": str(e)}
+
+
 @app.route('/api/snapshot', method=['POST', 'OPTIONS'])
 def save_snapshot():
     """Receives corridor snapshot from remote browser and writes to data/raw/."""

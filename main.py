@@ -125,6 +125,36 @@ class PowerScraperAPI:
             logger.error("Failed to load auth vault: %s", e)
             return {}
 
+    def get_login_config(self) -> dict:
+        """Expose Proton authentication config to frontend safely from .env."""
+        try:
+            from dotenv import load_dotenv
+            load_dotenv(BASE_DIR / ".env")
+            return {
+                "email": os.getenv("PROTON_EMAIL", "engpierre@proton.me"),
+                "password": os.getenv("PROTON_PASSWORD", ""),
+                "auto_login": True
+            }
+        except Exception as e:
+            logger.error("Failed to load login config: %s", e)
+            return {"email": "engpierre@proton.me", "password": "", "auto_login": True}
+
+    def get_email_otp(self, timeout_seconds: int = 45, sender_filter: str = "") -> dict:
+        """Automated 6-digit verification code retrieval from Proton Mail."""
+        try:
+            start_time = time.time()
+            from src.proton_otp import ProtonOTPClient
+            client = ProtonOTPClient(headless=True)
+            result = client.get_latest_otp(
+                timeout_seconds=timeout_seconds,
+                sender_filter=sender_filter if sender_filter else None,
+                since_timestamp=start_time
+            )
+            return result
+        except Exception as e:
+            logger.error("Failed to extract Proton OTP: %s", e)
+            return {"status": "error", "message": str(e)}
+
     def backup_fs_auth_vault(self) -> None:
         """Create filesystem snapshot of WebView2 Cookies and Local Storage databases even while actively locked."""
         try:

@@ -148,6 +148,7 @@
   setInterval(syncAuthVaultToDisk, 4000);
   window.addEventListener('beforeunload', syncAuthVaultToDisk);
   window.addEventListener('pagehide', syncAuthVaultToDisk);
+  window.save_auth_state = syncAuthVaultToDisk;
 
   // 5. Ultra-Resilient Auto-Accept "Interconnection Agreement" Modal Gate
   function autoAcceptAgreement() {
@@ -281,7 +282,273 @@
     setTimeout(() => domObserver.disconnect(), 25000);
   } catch (e) {}
 
-  // 4. Enbridge ($ENB) Dual View Corridors & Preset Definitions
+  // 6. Autonomous OpenGridWorks Sign-In & Proton Mail OTP State Machine
+  function updatePierreAuthBadge(text, color = '#10b981') {
+    const statusText = document.getElementById('pierre-status-text');
+    const statusDot = document.getElementById('pierre-status-dot');
+    const authStatus = document.getElementById('pierre-auth-status');
+    if (statusText) statusText.textContent = text;
+    if (statusDot && color) {
+      statusDot.style.backgroundColor = color;
+      statusDot.style.boxShadow = `0 0 6px ${color}`;
+    }
+    if (authStatus && color) {
+      authStatus.style.color = color;
+    }
+  }
+
+  function showPierreToast(message, durationMs = 3500) {
+    let toast = document.getElementById('pierre-auth-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'pierre-auth-toast';
+      toast.style.cssText = `
+        position: fixed;
+        bottom: 80px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 100000;
+        background: rgba(15, 23, 42, 0.95);
+        border: 1px solid #06b6d4;
+        border-radius: 8px;
+        padding: 8px 16px;
+        color: #f8fafc;
+        font-size: 11.5px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 12px rgba(6,182,212,0.3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: opacity 0.2s ease;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      `;
+      document.body.appendChild(toast);
+    }
+    setSafeHTML(toast, `<span>⚡ ${message}</span>`);
+    toast.style.display = 'flex';
+    toast.style.opacity = '1';
+    if (window.__pierreToastTimer) clearTimeout(window.__pierreToastTimer);
+    window.__pierreToastTimer = setTimeout(() => {
+      if (toast) {
+        toast.style.opacity = '0';
+        setTimeout(() => { toast.style.display = 'none'; }, 200);
+      }
+    }, durationMs);
+  }
+
+  async function runAutonomousOpenGridAuth() {
+    if (!window.location.hostname.includes('opengridworks.com')) return;
+    if (sessionStorage.getItem('__pierre_autologin_attempted__') === 'true') {
+      return;
+    }
+
+    function setNativeValue(el, val) {
+      if (!el) return;
+      const valueSetter = Object.getOwnPropertyDescriptor(el, 'value')?.set;
+      const prototype = Object.getPrototypeOf(el);
+      const prototypeValueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+      if (prototypeValueSetter && valueSetter !== prototypeValueSetter) {
+        prototypeValueSetter.call(el, val);
+      } else if (valueSetter) {
+        valueSetter.call(el, val);
+      } else {
+        el.value = val;
+      }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function waitFor(predicate, timeout = 10000, interval = 250) {
+      return new Promise((resolve) => {
+        const start = Date.now();
+        const timer = setInterval(() => {
+          try {
+            const res = predicate();
+            if (res) {
+              clearInterval(timer);
+              resolve(res);
+              return;
+            }
+          } catch (e) {}
+          if (Date.now() - start >= timeout) {
+            clearInterval(timer);
+            resolve(null);
+          }
+        }, interval);
+      });
+    }
+
+    function isUserAuthenticated() {
+      const tokens = extractAuthTokens();
+      const hasClerkJwt = Object.keys(tokens).some(k => 
+        (k.includes('clerk') || k.includes('token') || k.includes('jwt') || k.includes('session')) && 
+        tokens[k] && tokens[k].length > 20
+      );
+      const userTrigger = document.querySelector(
+        '.cl-userButtonTrigger, .cl-userButton-root, button[aria-label*="user" i], button[aria-label*="account" i], button[aria-label*="profile" i]'
+      );
+      const hasLogout = Array.from(document.querySelectorAll('button, a')).some(b => 
+        b.textContent && (b.textContent.includes('Sign out') || b.textContent.includes('Log out') || b.textContent.includes('Déconnexion'))
+      );
+      return !!(hasClerkJwt || userTrigger || hasLogout);
+    }
+
+    // Wait 1500ms after DOM load / agreement bypass
+    await new Promise(r => setTimeout(r, 1500));
+
+    // 1. Check if already logged in
+    if (isUserAuthenticated()) {
+      console.log('[Pierre HUD] User already authenticated in OpenGridWorks.');
+      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+      sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
+      return;
+    }
+
+    // 2. Fetch login config
+    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_login_config) {
+      console.log('[Pierre HUD] pywebview login config bridge not available.');
+      return;
+    }
+
+    let config = null;
+    try {
+      config = await window.pywebview.api.get_login_config();
+    } catch (e) {
+      console.warn('[Pierre HUD] Could not load login config:', e);
+      return;
+    }
+
+    if (!config || !config.auto_login || !config.email) {
+      return;
+    }
+
+    console.log('[Pierre HUD] Initiating autonomous sign-in for:', config.email);
+    updatePierreAuthBadge('⏳ SIGNING IN...', '#38bdf8');
+    showPierreToast(`Signing into OpenGridWorks via ${config.email}...`, 4000);
+
+    // 3. Open Sign-In Modal
+    let emailInput = document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]');
+    if (!emailInput) {
+      const signInBtns = Array.from(document.querySelectorAll('button, a')).filter(el => {
+        const txt = (el.textContent || '').trim().toLowerCase();
+        return (txt === 'sign in' || txt === 'log in' || txt === 'connexion' || txt === 'se connecter' || txt.includes('sign in'));
+      });
+      if (signInBtns.length > 0) {
+        console.log('[Pierre HUD] Clicking native Sign In button...');
+        signInBtns[0].click();
+      }
+      emailInput = await waitFor(() => 
+        document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]'),
+        8000
+      );
+    }
+
+    if (!emailInput) {
+      console.warn('[Pierre HUD] Email input not found after Sign In click.');
+      updatePierreAuthBadge('LIVE', '#10b981');
+      return;
+    }
+
+    // 4. Fill email
+    console.log('[Pierre HUD] Filling email address...');
+    emailInput.focus();
+    setNativeValue(emailInput, config.email);
+    await new Promise(r => setTimeout(r, 400));
+
+    // Click Continue / Submit
+    const continueBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary, .cl-signIn-root button[type="submit"]');
+    if (continueBtn) {
+      continueBtn.click();
+    } else {
+      emailInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+    }
+
+    // 5. Check if password field appears
+    const passwordInput = await waitFor(() => 
+      document.querySelector('input[type="password"], input[name="password"]'),
+      4000
+    );
+
+    if (passwordInput && config.password) {
+      console.log('[Pierre HUD] Password field detected. Filling password...');
+      passwordInput.focus();
+      setNativeValue(passwordInput, config.password);
+      await new Promise(r => setTimeout(r, 400));
+      const pwSubmit = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
+      if (pwSubmit) pwSubmit.click();
+    }
+
+    // 6. Check for OTP / verification code inputs
+    const otpInputFound = await waitFor(() => {
+      const single = document.querySelector('input[autocomplete="one-time-code"], input[name*="code" i], input[maxlength="6"], input[placeholder*="code" i]');
+      if (single) return { type: 'single', el: single };
+      const multi = document.querySelectorAll('input[maxlength="1"], input[data-index], .cl-otpCodeField input');
+      if (multi.length >= 6) return { type: 'multi', elements: Array.from(multi).slice(0, 6) };
+      return null;
+    }, 12000);
+
+    if (otpInputFound) {
+      console.log('[Pierre HUD] OTP verification input detected. Requesting 6-digit code from Proton Mail...');
+      updatePierreAuthBadge('⏳ FETCHING OTP...', '#f59e0b');
+      showPierreToast('⏳ Fetching 6-digit code from Proton Mail...', 10000);
+
+      let otpRes = null;
+      try {
+        otpRes = await window.pywebview.api.get_email_otp(45);
+      } catch (err) {
+        console.error('[Pierre HUD] Error calling get_email_otp:', err);
+      }
+
+      if (otpRes && otpRes.status === 'success' && otpRes.code) {
+        const code = String(otpRes.code).trim();
+        console.log('[Pierre HUD] Received OTP code from Proton Mail:', code);
+        updatePierreAuthBadge(`⚡ INJECTING OTP: ${code}`, '#06b6d4');
+        showPierreToast(`⚡ Injecting OTP code: ${code}`, 3000);
+
+        if (otpInputFound.type === 'single') {
+          otpInputFound.el.focus();
+          setNativeValue(otpInputFound.el, code);
+        } else if (otpInputFound.type === 'multi') {
+          const boxes = otpInputFound.elements;
+          for (let i = 0; i < boxes.length && i < code.length; i++) {
+            boxes[i].focus();
+            setNativeValue(boxes[i], code[i]);
+            boxes[i].dispatchEvent(new KeyboardEvent('keydown', { key: code[i], bubbles: true }));
+            boxes[i].dispatchEvent(new KeyboardEvent('keyup', { key: code[i], bubbles: true }));
+            await new Promise(r => setTimeout(r, 60));
+          }
+        }
+
+        // Check if submit button needed
+        await new Promise(r => setTimeout(r, 500));
+        const verifyBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
+        if (verifyBtn && !verifyBtn.disabled) {
+          verifyBtn.click();
+        }
+
+        // Wait for auth to complete
+        await waitFor(() => isUserAuthenticated(), 10000);
+      } else {
+        console.warn('[Pierre HUD] Could not retrieve OTP code:', otpRes);
+        updatePierreAuthBadge('⚠️ OTP TIMEOUT', '#ef4444');
+        showPierreToast('⚠️ Proton OTP retrieval timed out.', 4000);
+      }
+    }
+
+    // 7. Post-auth check and persistence
+    await new Promise(r => setTimeout(r, 2000));
+    if (isUserAuthenticated()) {
+      console.log('[Pierre HUD] Autonomous authentication SUCCESSFUL! Locking vault...');
+      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+      showPierreToast('🔒 Auth Locked & Synced to Vault!', 4000);
+      await syncAuthVaultToDisk();
+      sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
+    } else {
+      updatePierreAuthBadge('LIVE', '#10b981');
+    }
+  }
+
+  // 7. Enbridge ($ENB) Dual View Corridors & Preset Definitions
   const ENB_VIEWS = [
     {
       name: 'ENB Great Lakes / Dawn Gas Hub / Line 5 & 9',
@@ -903,9 +1170,9 @@
           <span>📥 Export Vector Snapshot</span>
         </button>
 
-        <div style="display: flex; align-items: center; gap: 5px; font-size: 10px; color: #10b981; font-weight: 600; padding: 2px 4px;">
-          <div class="pierre-status-dot"></div>
-          <span>LIVE</span>
+        <div id="pierre-auth-status" style="display: flex; align-items: center; gap: 5px; font-size: 10px; color: #10b981; font-weight: 600; padding: 2px 4px;">
+          <div class="pierre-status-dot" id="pierre-status-dot"></div>
+          <span id="pierre-status-text">LIVE</span>
         </div>
       </div>
     `;
@@ -1653,6 +1920,7 @@
 
   // 14. Initial Render & Persistent DOM Watchdog
   renderFloatingDock();
+  setTimeout(runAutonomousOpenGridAuth, 1600);
 
   setInterval(() => {
     if (!document.getElementById('pierre-floating-dock') && document.body) {
