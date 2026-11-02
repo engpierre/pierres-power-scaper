@@ -282,7 +282,7 @@
     setTimeout(() => domObserver.disconnect(), 25000);
   } catch (e) {}
 
-  // 6. Autonomous OpenGridWorks Sign-In & Proton Mail OTP State Machine
+  // 6. Autonomous OpenGridWorks Sign-Up / Sign-In & Reactive Gate Interceptor
   function updatePierreAuthBadge(text, color = '#10b981') {
     const statusText = document.getElementById('pierre-status-text');
     const statusDot = document.getElementById('pierre-status-dot');
@@ -336,156 +336,101 @@
     }, durationMs);
   }
 
-  async function runAutonomousOpenGridAuth() {
-    if (!window.location.hostname.includes('opengridworks.com')) return;
-    if (sessionStorage.getItem('__pierre_autologin_attempted__') === 'true') {
-      return;
-    }
-
-    function setNativeValue(el, val) {
-      if (!el) return;
-      const valueSetter = Object.getOwnPropertyDescriptor(el, 'value')?.set;
-      const prototype = Object.getPrototypeOf(el);
-      const prototypeValueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-      if (prototypeValueSetter && valueSetter !== prototypeValueSetter) {
-        prototypeValueSetter.call(el, val);
-      } else if (valueSetter) {
-        valueSetter.call(el, val);
-      } else {
-        el.value = val;
-      }
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
-    function waitFor(predicate, timeout = 10000, interval = 250) {
-      return new Promise((resolve) => {
-        const start = Date.now();
-        const timer = setInterval(() => {
-          try {
-            const res = predicate();
-            if (res) {
-              clearInterval(timer);
-              resolve(res);
-              return;
-            }
-          } catch (e) {}
-          if (Date.now() - start >= timeout) {
-            clearInterval(timer);
-            resolve(null);
-          }
-        }, interval);
-      });
-    }
-
-    function isUserAuthenticated() {
-      const tokens = extractAuthTokens();
-      const hasClerkJwt = Object.keys(tokens).some(k => 
-        (k.includes('clerk') || k.includes('token') || k.includes('jwt') || k.includes('session')) && 
-        tokens[k] && tokens[k].length > 20
-      );
-      const userTrigger = document.querySelector(
-        '.cl-userButtonTrigger, .cl-userButton-root, button[aria-label*="user" i], button[aria-label*="account" i], button[aria-label*="profile" i]'
-      );
-      const hasLogout = Array.from(document.querySelectorAll('button, a')).some(b => 
-        b.textContent && (b.textContent.includes('Sign out') || b.textContent.includes('Log out') || b.textContent.includes('Déconnexion'))
-      );
-      return !!(hasClerkJwt || userTrigger || hasLogout);
-    }
-
-    // Wait 1500ms after DOM load / agreement bypass
-    await new Promise(r => setTimeout(r, 1500));
-
-    // 1. Check if already logged in
-    if (isUserAuthenticated()) {
-      console.log('[Pierre HUD] User already authenticated in OpenGridWorks.');
-      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
-      sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
-      return;
-    }
-
-    // 2. Fetch login config
-    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_login_config) {
-      console.log('[Pierre HUD] pywebview login config bridge not available.');
-      return;
-    }
-
-    let config = null;
-    try {
-      config = await window.pywebview.api.get_login_config();
-    } catch (e) {
-      console.warn('[Pierre HUD] Could not load login config:', e);
-      return;
-    }
-
-    if (!config || !config.auto_login || !config.email) {
-      return;
-    }
-
-    console.log('[Pierre HUD] Initiating autonomous sign-in for:', config.email);
-    updatePierreAuthBadge('⏳ SIGNING IN...', '#38bdf8');
-    showPierreToast(`Signing into OpenGridWorks via ${config.email}...`, 4000);
-
-    // 3. Open Sign-In Modal
-    let emailInput = document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]');
-    if (!emailInput) {
-      const signInBtns = Array.from(document.querySelectorAll('button, a')).filter(el => {
-        const txt = (el.textContent || '').trim().toLowerCase();
-        return (txt === 'sign in' || txt === 'log in' || txt === 'connexion' || txt === 'se connecter' || txt.includes('sign in'));
-      });
-      if (signInBtns.length > 0) {
-        console.log('[Pierre HUD] Clicking native Sign In button...');
-        signInBtns[0].click();
-      }
-      emailInput = await waitFor(() => 
-        document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]'),
-        8000
-      );
-    }
-
-    if (!emailInput) {
-      console.warn('[Pierre HUD] Email input not found after Sign In click.');
-      updatePierreAuthBadge('LIVE', '#10b981');
-      return;
-    }
-
-    // 4. Fill email
-    console.log('[Pierre HUD] Filling email address...');
-    emailInput.focus();
-    setNativeValue(emailInput, config.email);
-    await new Promise(r => setTimeout(r, 400));
-
-    // Click Continue / Submit
-    const continueBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary, .cl-signIn-root button[type="submit"]');
-    if (continueBtn) {
-      continueBtn.click();
+  function setNativeValue(el, val) {
+    if (!el) return;
+    const valueSetter = Object.getOwnPropertyDescriptor(el, 'value')?.set;
+    const prototype = Object.getPrototypeOf(el);
+    const prototypeValueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+    if (prototypeValueSetter && valueSetter !== prototypeValueSetter) {
+      prototypeValueSetter.call(el, val);
+    } else if (valueSetter) {
+      valueSetter.call(el, val);
     } else {
-      emailInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+      el.value = val;
     }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
-    // 5. Check if password field appears
-    const passwordInput = await waitFor(() => 
-      document.querySelector('input[type="password"], input[name="password"]'),
-      4000
+  function waitFor(predicate, timeout = 10000, interval = 200) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const timer = setInterval(() => {
+        try {
+          const res = predicate();
+          if (res) {
+            clearInterval(timer);
+            resolve(res);
+            return;
+          }
+        } catch (e) {}
+        if (Date.now() - start >= timeout) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, interval);
+    });
+  }
+
+  function isUserAuthenticated() {
+    const tokens = extractAuthTokens();
+    const hasClerkJwt = Object.keys(tokens).some(k => 
+      (k.includes('clerk') || k.includes('token') || k.includes('jwt') || k.includes('session')) && 
+      tokens[k] && tokens[k].length > 20
     );
+    const userTrigger = document.querySelector(
+      '.cl-userButtonTrigger, .cl-userButton-root, button[aria-label*="user" i], button[aria-label*="account" i], button[aria-label*="profile" i]'
+    );
+    const hasLogout = Array.from(document.querySelectorAll('button, a')).some(b => 
+      b.textContent && (b.textContent.includes('Sign out') || b.textContent.includes('Log out') || b.textContent.includes('Déconnexion'))
+    );
+    return !!(hasClerkJwt || userTrigger || hasLogout);
+  }
 
-    if (passwordInput && config.password) {
-      console.log('[Pierre HUD] Password field detected. Filling password...');
-      passwordInput.focus();
-      setNativeValue(passwordInput, config.password);
-      await new Promise(r => setTimeout(r, 400));
-      const pwSubmit = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
-      if (pwSubmit) pwSubmit.click();
+  function detectGateModal() {
+    const candidates = Array.from(document.querySelectorAll('h1, h2, h3, h4, [role="heading"], p, span, div[role="dialog"], .modal, [class*="modal" i]'));
+    for (const el of candidates) {
+      const t = (el.textContent || '').trim();
+      if (t.length > 0 && t.length < 350) {
+        if (t.includes('Show more layers') || t.includes('Create a free account to show additional map layers')) {
+          return el.closest('[role="dialog"], .modal, [class*="modal" i], [class*="dialog" i]') || el.parentElement || el;
+        }
+      }
     }
+    return null;
+  }
 
-    // 6. Check for OTP / verification code inputs
+  function dismissGateModal() {
+    const modal = detectGateModal();
+    if (modal) {
+      const buttons = Array.from(modal.querySelectorAll('button, [role="button"], a'));
+      const closeBtn = buttons.find(b => {
+        const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+        const txt = (b.textContent || '').trim().toLowerCase();
+        const cls = (b.className || '').toLowerCase();
+        return aria.includes('close') || aria.includes('dismiss') || txt === '×' || txt === 'x' || cls.includes('close') || b.querySelector('svg');
+      });
+      if (closeBtn) {
+        closeBtn.click();
+      } else {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      }
+    }
+  }
+
+  async function handleOtpVerification() {
+    console.log('[Pierre HUD] Checking for OTP verification input...');
     const otpInputFound = await waitFor(() => {
-      const single = document.querySelector('input[autocomplete="one-time-code"], input[name*="code" i], input[maxlength="6"], input[placeholder*="code" i]');
+      const single = document.querySelector(
+        'input[autocomplete="one-time-code"], input[name*="code" i], input[maxlength="6"], input[placeholder*="code" i]'
+      );
       if (single) return { type: 'single', el: single };
-      const multi = document.querySelectorAll('input[maxlength="1"], input[data-index], .cl-otpCodeField input');
+      const multi = document.querySelectorAll(
+        'input[maxlength="1"], input[data-index], .cl-otpCodeField input, input[name*="code-"]'
+      );
       if (multi.length >= 6) return { type: 'multi', elements: Array.from(multi).slice(0, 6) };
       return null;
-    }, 12000);
+    }, 15000);
 
     if (otpInputFound) {
       console.log('[Pierre HUD] OTP verification input detected. Requesting 6-digit code from Proton Mail...');
@@ -494,7 +439,13 @@
 
       let otpRes = null;
       try {
-        otpRes = await window.pywebview.api.get_email_otp(45);
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.get_email_otp) {
+          otpRes = await window.pywebview.api.get_email_otp(45);
+        } else {
+          const endpoint = window.__PIERRE_API_ENDPOINT__ ? window.__PIERRE_API_ENDPOINT__.replace('/api/snapshot', '/api/otp') : '/api/otp';
+          const r = await fetch(endpoint + '?timeout=45');
+          otpRes = await r.json();
+        }
       } catch (err) {
         console.error('[Pierre HUD] Error calling get_email_otp:', err);
       }
@@ -519,32 +470,332 @@
           }
         }
 
-        // Check if submit button needed
         await new Promise(r => setTimeout(r, 500));
         const verifyBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
         if (verifyBtn && !verifyBtn.disabled) {
           verifyBtn.click();
         }
-
-        // Wait for auth to complete
-        await waitFor(() => isUserAuthenticated(), 10000);
       } else {
         console.warn('[Pierre HUD] Could not retrieve OTP code:', otpRes);
         updatePierreAuthBadge('⚠️ OTP TIMEOUT', '#ef4444');
         showPierreToast('⚠️ Proton OTP retrieval timed out.', 4000);
+        return false;
       }
     }
 
-    // 7. Post-auth check and persistence
-    await new Promise(r => setTimeout(r, 2000));
-    if (isUserAuthenticated()) {
-      console.log('[Pierre HUD] Autonomous authentication SUCCESSFUL! Locking vault...');
-      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
-      showPierreToast('🔒 Auth Locked & Synced to Vault!', 4000);
-      await syncAuthVaultToDisk();
-      sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
+    const authed = await waitFor(() => isUserAuthenticated(), 10000);
+    return !!authed;
+  }
+
+  async function executeSignUpFlow(config, modal) {
+    console.log('[Pierre HUD] Starting Path A: First-time Sign Up for', config.email);
+    updatePierreAuthBadge('⏳ SIGNING UP...', '#38bdf8');
+    showPierreToast(`Creating OpenGridWorks account for ${config.email}...`, 4000);
+
+    // 1. Locate and click "Sign up" button inside modal or document
+    let signUpBtn = null;
+    const searchScope = modal || document;
+    const buttons = Array.from(searchScope.querySelectorAll('button, a, [role="button"], [role="tab"]'));
+    signUpBtn = buttons.find(b => {
+      const t = (b.textContent || '').trim().toLowerCase();
+      return (t === 'sign up' || t === 'create account' || t === "s'inscrire") && !t.includes('sign in');
+    });
+
+    if (!signUpBtn && modal !== document) {
+      const allButtons = Array.from(document.querySelectorAll('button, a, [role="button"], [role="tab"]'));
+      signUpBtn = allButtons.find(b => {
+        const t = (b.textContent || '').trim().toLowerCase();
+        return (t === 'sign up' || t === 'create account' || t === "s'inscrire") && !t.includes('sign in');
+      });
+    }
+
+    if (signUpBtn) {
+      console.log('[Pierre HUD] Clicking Sign Up button...');
+      signUpBtn.click();
+      await new Promise(r => setTimeout(r, 600));
+    }
+
+    // 2. Wait for registration form inputs
+    const formReady = await waitFor(() => {
+      return document.querySelector('input[type="email"], input[name="emailAddress"], input[name="identifier"], input[name*="email" i]');
+    }, 8000);
+
+    if (!formReady) {
+      console.warn('[Pierre HUD] Registration inputs did not appear.');
+      return false;
+    }
+
+    // Populate First Name
+    const firstNameInput = document.querySelector(
+      'input[name="firstName"], input[name*="first" i], input[placeholder*="first" i], input[autocomplete="given-name"]'
+    );
+    if (firstNameInput) {
+      firstNameInput.focus();
+      setNativeValue(firstNameInput, config.first_name || 'Pierre');
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    // Populate Last Name
+    const lastNameInput = document.querySelector(
+      'input[name="lastName"], input[name*="last" i], input[placeholder*="last" i], input[autocomplete="family-name"]'
+    );
+    if (lastNameInput) {
+      lastNameInput.focus();
+      setNativeValue(lastNameInput, config.last_name || 'Rouleau');
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    // Populate Email
+    const emailInput = document.querySelector(
+      'input[type="email"], input[name="emailAddress"], input[name="identifier"], input[name*="email" i]'
+    );
+    if (emailInput) {
+      emailInput.focus();
+      setNativeValue(emailInput, config.email);
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    // Populate Password
+    const passwordInputs = Array.from(document.querySelectorAll('input[type="password"]'));
+    for (const pwIn of passwordInputs) {
+      pwIn.focus();
+      setNativeValue(pwIn, config.password);
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    // Accept Terms checkbox if present
+    const termsCheckbox = document.querySelector('input[type="checkbox"]:not(:checked), [role="checkbox"][aria-checked="false"]');
+    if (termsCheckbox) {
+      termsCheckbox.click();
+      if (termsCheckbox.checked !== undefined) termsCheckbox.checked = true;
+      termsCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    // Submit form
+    const submitBtn = document.querySelector(
+      'button.cl-formButtonPrimary, .cl-signUp-root button[type="submit"], button[type="submit"]'
+    ) || Array.from(document.querySelectorAll('button')).find(b => {
+      const t = (b.textContent || '').trim().toLowerCase();
+      return t === 'continue' || t === 'sign up' || t === 'create account';
+    });
+
+    if (submitBtn) {
+      console.log('[Pierre HUD] Submitting Sign Up form...');
+      submitBtn.click();
+    } else if (emailInput) {
+      emailInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+    }
+
+    // 3. Auto-fallback: Check if account already exists
+    const alreadyExists = await waitFor(() => {
+      const errNodes = Array.from(document.querySelectorAll('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div')).filter(el => {
+        const t = (el.textContent || '').trim().toLowerCase();
+        return /already exists|already taken|already registered|sign in instead|account already/i.test(t);
+      });
+      return errNodes.length > 0 ? errNodes[0] : null;
+    }, 3200, 200);
+
+    if (alreadyExists) {
+      console.log('[Pierre HUD] Account already registered! Marking account registered and switching to Sign In...');
+      showPierreToast('Account already registered! Switching to Sign In...', 3000);
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
+        try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
+      }
+      const signInLink = Array.from(document.querySelectorAll('a, button, [role="button"], [role="tab"]')).find(el => {
+        const t = (el.textContent || '').trim().toLowerCase();
+        return (t === 'sign in' || t === 'log in' || t.includes('sign in')) && !t.includes('sign up');
+      });
+      if (signInLink) {
+        signInLink.click();
+        await new Promise(r => setTimeout(r, 600));
+      }
+      return await executeSignInFlow(config, modal);
+    }
+
+    // 4. Handle OTP verification
+    return await handleOtpVerification();
+  }
+
+  async function executeSignInFlow(config, modal) {
+    console.log('[Pierre HUD] Starting Path B: Sign In for', config.email);
+    updatePierreAuthBadge('⏳ SIGNING IN...', '#38bdf8');
+    showPierreToast(`Signing into OpenGridWorks via ${config.email}...`, 4000);
+
+    // 1. Locate Sign In button if not already in sign-in form
+    let emailInput = document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]');
+    if (!emailInput) {
+      const searchScope = modal || document;
+      let signInBtn = Array.from(searchScope.querySelectorAll('button, a, [role="button"], [role="tab"]')).find(b => {
+        const t = (b.textContent || '').trim().toLowerCase();
+        return (t === 'sign in' || t === 'log in' || t === 'connexion') && !t.includes('sign up');
+      });
+      if (!signInBtn && modal !== document) {
+        signInBtn = Array.from(document.querySelectorAll('button, a, [role="button"], [role="tab"]')).find(b => {
+          const t = (b.textContent || '').trim().toLowerCase();
+          return (t === 'sign in' || t === 'log in' || t === 'connexion') && !t.includes('sign up');
+        });
+      }
+      if (signInBtn) {
+        console.log('[Pierre HUD] Clicking native Sign In button...');
+        signInBtn.click();
+        await new Promise(r => setTimeout(r, 500));
+      }
+      emailInput = await waitFor(() => 
+        document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]'),
+        8000
+      );
+    }
+
+    if (!emailInput) {
+      console.warn('[Pierre HUD] Email input not found for Sign In.');
+      return false;
+    }
+
+    // 2. Fill email
+    console.log('[Pierre HUD] Filling email address...');
+    emailInput.focus();
+    setNativeValue(emailInput, config.email);
+    await new Promise(r => setTimeout(r, 300));
+
+    // Click Continue / Submit
+    const continueBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary, .cl-signIn-root button[type="submit"]');
+    if (continueBtn) {
+      continueBtn.click();
     } else {
+      emailInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+    }
+
+    // 3. Auto-fallback: Check if account does not exist / not found
+    const notFoundError = await waitFor(() => {
+      const errNodes = Array.from(document.querySelectorAll('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div')).filter(el => {
+        const t = (el.textContent || '').trim().toLowerCase();
+        return /not found|no account|doesn't exist|couldn't find|invalid identifier|user not found/i.test(t);
+      });
+      return errNodes.length > 0 ? errNodes[0] : null;
+    }, 3200, 200);
+
+    if (notFoundError) {
+      console.log('[Pierre HUD] Account not found! Falling back to Path A (Sign Up)...');
+      showPierreToast('Account does not exist yet. Switching to Sign Up...', 3000);
+      const signUpLink = Array.from(document.querySelectorAll('a, button, [role="button"], [role="tab"]')).find(el => {
+        const t = (el.textContent || '').trim().toLowerCase();
+        return (t === 'sign up' || t === 'create account' || t.includes('sign up')) && !t.includes('sign in');
+      });
+      if (signUpLink) {
+        signUpLink.click();
+        await new Promise(r => setTimeout(r, 600));
+      }
+      return await executeSignUpFlow(config, modal);
+    }
+
+    // 4. Fill password if password input appears
+    const passwordInput = await waitFor(() => 
+      document.querySelector('input[type="password"], input[name="password"]'),
+      4000
+    );
+
+    if (passwordInput && config.password) {
+      console.log('[Pierre HUD] Password field detected. Filling password...');
+      passwordInput.focus();
+      setNativeValue(passwordInput, config.password);
+      await new Promise(r => setTimeout(r, 300));
+      const pwSubmit = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
+      if (pwSubmit) pwSubmit.click();
+    }
+
+    // 5. Handle OTP verification if requested
+    return await handleOtpVerification();
+  }
+
+  async function runAutonomousOpenGridAuth(options = {}) {
+    if (!window.location.hostname.includes('opengridworks.com')) return;
+    if (window.__PIERRE_AUTH_IN_FLIGHT__) return;
+
+    if (!options.triggeredByGateModal && sessionStorage.getItem('__pierre_autologin_attempted__') === 'true') {
+      return;
+    }
+
+    window.__PIERRE_AUTH_IN_FLIGHT__ = true;
+    try {
+      await new Promise(r => setTimeout(r, options.triggeredByGateModal ? 200 : 1500));
+
+      // 1. Check if already logged in
+      if (isUserAuthenticated()) {
+        console.log('[Pierre HUD] User already authenticated in OpenGridWorks.');
+        updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+        sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
+        dismissGateModal();
+        return;
+      }
+
+      // 2. Fetch login config
+      if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_login_config) {
+        console.log('[Pierre HUD] pywebview login config bridge not available.');
+        return;
+      }
+
+      let config = null;
+      try {
+        config = await window.pywebview.api.get_login_config();
+      } catch (e) {
+        console.warn('[Pierre HUD] Could not load login config:', e);
+        return;
+      }
+
+      if (!config || !config.auto_login || !config.email) {
+        return;
+      }
+
+      const modal = options.modalElement || detectGateModal();
+
+      // 3. Smart routing: Sign-Up (Path A) vs Sign-In (Path B)
+      if (!config.account_registered) {
+        await executeSignUpFlow(config, modal);
+      } else {
+        await executeSignInFlow(config, modal);
+      }
+
+      // 4. Post-auth check and persistence
+      await new Promise(r => setTimeout(r, 1500));
+      if (isUserAuthenticated()) {
+        console.log('[Pierre HUD] Autonomous authentication SUCCESSFUL! Locking vault...');
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
+          try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
+        }
+        updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+        showPierreToast('🔒 Auth Locked & Synced to Vault!', 4000);
+        await syncAuthVaultToDisk();
+        sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
+        dismissGateModal();
+      } else {
+        updatePierreAuthBadge('LIVE', '#10b981');
+      }
+    } catch (err) {
+      console.error('[Pierre HUD] Autonomous auth error:', err);
       updatePierreAuthBadge('LIVE', '#10b981');
+    } finally {
+      window.__PIERRE_AUTH_IN_FLIGHT__ = false;
+    }
+  }
+
+  // Reactive "Show more layers" Gate Modal Observer
+  let gateModalObserver = null;
+  function setupGateModalObserver() {
+    if (gateModalObserver) return;
+    try {
+      gateModalObserver = new MutationObserver(() => {
+        if (window.__PIERRE_AUTH_IN_FLIGHT__) return;
+        const modal = detectGateModal();
+        if (modal) {
+          console.log('[Pierre HUD] "Show more layers" gate modal detected dynamically!');
+          sessionStorage.removeItem('__pierre_autologin_attempted__');
+          runAutonomousOpenGridAuth({ triggeredByGateModal: true, modalElement: modal });
+        }
+      });
+      gateModalObserver.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) {
+      console.warn('[Pierre HUD] Gate modal observer error:', e);
     }
   }
 
@@ -1920,7 +2171,13 @@
 
   // 14. Initial Render & Persistent DOM Watchdog
   renderFloatingDock();
-  setTimeout(runAutonomousOpenGridAuth, 1600);
+  setupGateModalObserver();
+  if (detectGateModal()) {
+    sessionStorage.removeItem('__pierre_autologin_attempted__');
+    runAutonomousOpenGridAuth({ triggeredByGateModal: true });
+  } else {
+    setTimeout(runAutonomousOpenGridAuth, 1600);
+  }
 
   setInterval(() => {
     if (!document.getElementById('pierre-floating-dock') && document.body) {

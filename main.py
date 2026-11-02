@@ -130,14 +130,61 @@ class PowerScraperAPI:
         try:
             from dotenv import load_dotenv
             load_dotenv(BASE_DIR / ".env")
+            
+            account_registered = False
+            if AUTH_VAULT_PATH.is_file():
+                try:
+                    with open(AUTH_VAULT_PATH, "r", encoding="utf-8") as f:
+                        vault_data = json.load(f)
+                    if vault_data.get("account_registered") is True:
+                        account_registered = True
+                    else:
+                        ls = vault_data.get("localStorage", {})
+                        if any(k in ls for k in ["__clerk_client_jwt", "clerk-db-jwt", "__clerk_session"]):
+                            account_registered = True
+                except Exception:
+                    pass
+            if os.getenv("OPENGRID_REGISTERED", "").lower() in ["true", "1"]:
+                account_registered = True
+
             return {
                 "email": os.getenv("PROTON_EMAIL", "engpierre@proton.me"),
                 "password": os.getenv("PROTON_PASSWORD", ""),
-                "auto_login": True
+                "first_name": "Pierre",
+                "last_name": "Rouleau",
+                "auto_login": True,
+                "account_registered": account_registered
             }
         except Exception as e:
             logger.error("Failed to load login config: %s", e)
-            return {"email": "engpierre@proton.me", "password": "", "auto_login": True}
+            return {
+                "email": "engpierre@proton.me",
+                "password": "",
+                "first_name": "Pierre",
+                "last_name": "Rouleau",
+                "auto_login": True,
+                "account_registered": False
+            }
+
+    def mark_account_registered(self) -> dict:
+        """Record account_registered: True into data/auth_vault.json."""
+        try:
+            vault_data = {}
+            if AUTH_VAULT_PATH.is_file():
+                try:
+                    with open(AUTH_VAULT_PATH, "r", encoding="utf-8") as f:
+                        vault_data = json.load(f)
+                except Exception:
+                    vault_data = {}
+            vault_data["account_registered"] = True
+            vault_data["registered_at"] = datetime.now().isoformat()
+            with open(AUTH_VAULT_PATH, "w", encoding="utf-8") as f:
+                json.dump(vault_data, f, indent=2, ensure_ascii=False)
+            logger.info("Marked OpenGridWorks account as registered in Auth Vault.")
+            return {"status": "success", "account_registered": True}
+        except Exception as e:
+            logger.error("Failed to mark account registered: %s", e)
+            return {"status": "error", "message": str(e)}
 
     def get_email_otp(self, timeout_seconds: int = 45, sender_filter: str = "") -> dict:
         """Automated 6-digit verification code retrieval from Proton Mail."""
