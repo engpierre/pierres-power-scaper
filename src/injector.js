@@ -153,6 +153,21 @@
   // 5. Ultra-Resilient Auto-Accept "Interconnection Agreement" Modal Gate
   function autoAcceptAgreement() {
     try {
+      // SAFETY CHECK: If an active auth form or Clerk modal is present, NEVER touch dialogs or backdrops
+      const hasAuthForm = !!document.querySelector('.cl-rootBox, .cl-card, .cl-signIn-root, .cl-signUp-root, form, input[type="password"], input[name="identifier"], input[placeholder*="email" i]');
+      if (hasAuthForm) {
+        return false;
+      }
+
+      // Explicit check: Only run if an "Interconnection Agreement" dialog specifically exists
+      const agreementExists = Array.from(document.querySelectorAll('h1, h2, h3, h4, p, span, div, [role="dialog"]')).some(el => {
+        const t = (el.textContent || '').trim();
+        return t.includes('Interconnection Agreement') && t.length < 250;
+      });
+      if (!agreementExists) {
+        return false;
+      }
+
       let acted = false;
 
       const checkboxSelectors = [
@@ -234,13 +249,6 @@
         }
       }
 
-      const overlays = document.querySelectorAll('.modal-backdrop, [class*="overlay"], [class*="backdrop"]');
-      overlays.forEach(o => {
-        if (o.style && o.style.position === 'fixed' && !o.id.includes('pierre')) {
-          o.style.setProperty('display', 'none', 'important');
-        }
-      });
-
       return acted;
     } catch (err) {
       console.warn('[Pierre HUD] Auto-accept agreement error:', err);
@@ -267,10 +275,7 @@
       for (const m of mutations) {
         if (m.addedNodes && m.addedNodes.length > 0) {
           const hasDialog = Array.from(m.addedNodes).some(n => 
-            n.nodeType === 1 && (
-              (n.textContent && n.textContent.includes('Interconnection Agreement')) ||
-              (typeof n.querySelector === 'function' && n.querySelector('[role="checkbox"], .terms-gate-checkbox, button'))
-            )
+            n.nodeType === 1 && n.textContent && n.textContent.includes('Interconnection Agreement')
           );
           if (hasDialog) {
             autoAcceptAgreement();
@@ -400,23 +405,7 @@
     return null;
   }
 
-  function dismissGateModal() {
-    const modal = detectGateModal();
-    if (modal) {
-      const buttons = Array.from(modal.querySelectorAll('button, [role="button"], a'));
-      const closeBtn = buttons.find(b => {
-        const aria = (b.getAttribute('aria-label') || '').toLowerCase();
-        const txt = (b.textContent || '').trim().toLowerCase();
-        const cls = (b.className || '').toLowerCase();
-        return aria.includes('close') || aria.includes('dismiss') || txt === '×' || txt === 'x' || cls.includes('close') || b.querySelector('svg');
-      });
-      if (closeBtn) {
-        closeBtn.click();
-      } else {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
-      }
-    }
-  }
+  // Modals stay open for user viewing and automated script injection
 
   async function handleOtpVerification() {
     console.log('[Pierre HUD] Checking for OTP verification input...');
@@ -710,9 +699,9 @@
 
   async function runAutonomousOpenGridAuth(options = {}) {
     if (!window.location.hostname.includes('opengridworks.com')) return;
-    if (window.__PIERRE_AUTH_IN_FLIGHT__) return;
+    if (window.__PIERRE_AUTH_IN_FLIGHT__ && !options.forceManual) return;
 
-    if (!options.triggeredByGateModal && sessionStorage.getItem('__pierre_autologin_attempted__') === 'true') {
+    if (!options.forceManual && !options.triggeredByGateModal && sessionStorage.getItem('__pierre_autologin_attempted__') === 'true') {
       return;
     }
 
@@ -720,12 +709,12 @@
     try {
       await new Promise(r => setTimeout(r, options.triggeredByGateModal ? 200 : 1500));
 
-      // 1. Check if already logged in
-      if (isUserAuthenticated()) {
+      // 1. Check if already logged in (skip if forceManual or an auth modal is actively open)
+      const modal = options.modalElement || detectGateModal();
+      if (isUserAuthenticated() && !options.forceManual && !modal) {
         console.log('[Pierre HUD] User already authenticated in OpenGridWorks.');
         updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
         sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
-        dismissGateModal();
         return;
       }
 
@@ -747,8 +736,6 @@
         return;
       }
 
-      const modal = options.modalElement || detectGateModal();
-
       // 3. Smart routing: Sign-Up (Path A) vs Sign-In (Path B)
       if (!config.account_registered) {
         await executeSignUpFlow(config, modal);
@@ -756,7 +743,7 @@
         await executeSignInFlow(config, modal);
       }
 
-      // 4. Post-auth check and persistence
+      // 4. Post-auth check and persistence (modals remain open for user viewing and verification)
       await new Promise(r => setTimeout(r, 1500));
       if (isUserAuthenticated()) {
         console.log('[Pierre HUD] Autonomous authentication SUCCESSFUL! Locking vault...');
@@ -767,7 +754,6 @@
         showPierreToast('🔒 Auth Locked & Synced to Vault!', 4000);
         await syncAuthVaultToDisk();
         sessionStorage.setItem('__pierre_autologin_attempted__', 'true');
-        dismissGateModal();
       } else {
         updatePierreAuthBadge('LIVE', '#10b981');
       }
@@ -1255,6 +1241,14 @@
         color: #ffffff !important;
       }
 
+      #pierre-autologin-btn:hover {
+        background: rgba(6, 182, 212, 0.35) !important;
+        border-color: #38bdf8 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 10px rgba(6, 182, 212, 0.5) !important;
+        transform: translateY(-1px);
+      }
+
       .pierre-export-btn {
         background: linear-gradient(135deg, #0284c7, #0369a1);
         border: 1px solid #38bdf8;
@@ -1410,6 +1404,11 @@
               <span class="pill-tag">${c.tag}</span>
             </button>
           `).join('')}
+
+          <!-- Option B Fail-Safe Auto-Login Pill -->
+          <button id="pierre-autologin-btn" style="background: rgba(6,182,212,0.15); border: 1px solid #06b6d4; color: #22d3ee; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 4px; white-space: nowrap; transition: all 0.2s ease;" title="Bypass session locks and trigger autonomous Proton Mail sign-up / login">
+            🔑 Auto-Login
+          </button>
         </div>
 
         <button id="pierre-export-btn" class="pierre-export-btn" title="Extract live Mapbox vector features and left-panel DOM summary">
@@ -1523,6 +1522,35 @@
         navigateCorridor(CORRIDORS[idx]);
       });
     });
+
+    // Bind Manual 🔑 Auto-Login Button (Option B Fail-Safe)
+    const autoLoginBtn = document.getElementById('pierre-autologin-btn');
+    if (autoLoginBtn && !autoLoginBtn.hasAttribute('data-bound')) {
+      autoLoginBtn.setAttribute('data-bound', 'true');
+      autoLoginBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        console.log('[Pierre HUD] Manual 🔑 Auto-Login clicked.');
+        sessionStorage.removeItem('__pierre_autologin_attempted__');
+        window.__PIERRE_AUTH_IN_FLIGHT__ = false;
+        updatePierreAuthBadge('⏳ AUTO-LOGIN...', '#06b6d4');
+        showPierreToast('🔑 Starting autonomous sign-up/login...', 3000);
+
+        let modal = detectGateModal();
+        if (!modal) {
+          const authBtn = Array.from(document.querySelectorAll('button, a, [role="button"]')).find(el => {
+            const txt = (el.textContent || '').trim().toLowerCase();
+            return (txt === 'sign in' || txt === 'sign up' || txt === 'log in' || txt.includes('sign in')) && !el.id.includes('pierre');
+          });
+          if (authBtn) {
+            authBtn.click();
+            await new Promise(r => setTimeout(r, 400));
+            modal = detectGateModal();
+          }
+        }
+
+        runAutonomousOpenGridAuth({ forceManual: true, triggeredByGateModal: true, modalElement: modal });
+      });
+    }
 
     // Bind Snapshot Export
     bindExportButton();
