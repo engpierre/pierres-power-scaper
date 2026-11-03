@@ -11,9 +11,10 @@ desktop_locations = [
 ]
 
 base_dir = Path(__file__).resolve().parent
-vbs_launcher = base_dir / "launch_desktop.vbs"
-target = r"C:\Windows\System32\wscript.exe"
-args = str(vbs_launcher)
+pythonw_bin = base_dir / ".venv" / "Scripts" / "pythonw.exe"
+main_py = base_dir / "main.py"
+target = str(pythonw_bin)
+args = str(main_py)
 cwd = str(base_dir)
 icon = r"C:\Windows\System32\imageres.dll,147"
 

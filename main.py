@@ -61,7 +61,10 @@ def preflight_webview_cleanup(storage_dir: Path) -> Path:
             try:
                 current_pid = os.getpid()
                 script = f"""
-                Get-CimInstance Win32_Process | Where-Object {{ ($_.CommandLine -like '*pierres_power_scraper*main.py*') -and ($_.ProcessId -ne {current_pid}) }} | Stop-Process -Force -ErrorAction SilentlyContinue
+                Get-CimInstance Win32_Process | Where-Object {{
+                    (($_.CommandLine -like '*pierres_power_scraper*main.py*') -and ($_.ProcessId -ne {current_pid})) -or
+                    (($_.Name -eq 'msedgewebview2.exe') -and ($_.CommandLine -like '*pierres_power_scraper*'))
+                }} | Stop-Process -Force -ErrorAction SilentlyContinue
                 """
                 subprocess.run(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
