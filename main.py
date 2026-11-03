@@ -1,5 +1,6 @@
 import argparse
 from datetime import datetime
+import io
 import json
 import logging
 import os
@@ -8,6 +9,13 @@ import subprocess
 import sys
 import threading
 import time
+
+# Safeguard sys.stdout and sys.stderr against NoneType under pythonw.exe
+if sys.stdout is None:
+    sys.stdout = io.StringIO()
+if sys.stderr is None:
+    sys.stderr = io.StringIO()
+
 import webview
 
 # Centralized Path Definitions
@@ -19,7 +27,7 @@ try:
     log_handlers.append(logging.FileHandler(DATA_DIR / "app.log", encoding="utf-8"))
 except Exception:
     pass
-if sys.stderr is not None:
+if sys.stderr is not None and not isinstance(sys.stderr, io.StringIO):
     log_handlers.append(logging.StreamHandler(sys.stderr))
 
 logging.basicConfig(
