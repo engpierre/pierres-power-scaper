@@ -159,7 +159,7 @@ class PowerScraperAPI:
                 account_registered = True
 
             return {
-                "email": os.getenv("PROTON_EMAIL", "engpierre@proton.me"),
+                "email": os.getenv("PROTON_EMAIL", ""),
                 "password": os.getenv("PROTON_PASSWORD", ""),
                 "first_name": "Pierre",
                 "last_name": "Rouleau",
@@ -169,7 +169,7 @@ class PowerScraperAPI:
         except Exception as e:
             logger.error("Failed to load login config: %s", e)
             return {
-                "email": "engpierre@proton.me",
+                "email": os.getenv("PROTON_EMAIL", ""),
                 "password": "",
                 "first_name": "Pierre",
                 "last_name": "Rouleau",
