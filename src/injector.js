@@ -150,21 +150,71 @@
   window.addEventListener('pagehide', syncAuthVaultToDisk);
   window.save_auth_state = syncAuthVaultToDisk;
 
-  // 5. Ultra-Resilient Auto-Accept "Interconnection Agreement" Modal Gate
+  // 5. Deep Shadow-DOM Piercers & Ultra-Resilient "Interconnection Agreement" Modal Gate
+  function querySelectorAllDeep(selector, root = document) {
+    const results = [];
+    const seen = new Set();
+
+    function search(node) {
+      if (!node || seen.has(node)) return;
+      seen.add(node);
+
+      try {
+        if (typeof node.querySelectorAll === 'function') {
+          const matched = node.querySelectorAll(selector);
+          for (let i = 0; i < matched.length; i++) {
+            results.push(matched[i]);
+          }
+        }
+      } catch (e) {}
+
+      // Discover nested open shadow roots across child elements
+      const elements = node.querySelectorAll ? node.querySelectorAll('*') : [];
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i];
+        if (el && el.shadowRoot && !seen.has(el.shadowRoot)) {
+          search(el.shadowRoot);
+        }
+      }
+    }
+
+    search(root);
+    return results;
+  }
+
+  function querySelectorDeep(selector, root = document) {
+    const list = querySelectorAllDeep(selector, root);
+    return list.length > 0 ? list[0] : null;
+  }
+
+  function isCloseButton(el) {
+    if (!el) return false;
+    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    if (aria === 'close' || aria.includes('close') || aria === 'dismiss') return true;
+    const txt = (el.textContent || '').trim();
+    if (txt === '✕' || txt === '×' || txt === 'X' || txt === 'Close') return true;
+    if (el.classList && (el.classList.contains('close') || el.classList.contains('cl-modalCloseButton'))) return true;
+    if (!txt && el.querySelector('svg') && !aria) return true;
+    return false;
+  }
+
   function autoAcceptAgreement() {
     try {
-      // SAFETY CHECK: If an active auth form or Clerk modal is present, NEVER touch dialogs or backdrops
-      const hasAuthForm = !!document.querySelector('.cl-rootBox, .cl-card, .cl-signIn-root, .cl-signUp-root, form, input[type="password"], input[name="identifier"], input[placeholder*="email" i]');
-      if (hasAuthForm) {
+      const bodyText = (document.body && document.body.innerText) || '';
+
+      // Hard Guard 1: Must contain "Interconnection Agreement" or "Terms of Use"
+      if (!bodyText.includes('Interconnection Agreement') && !bodyText.includes('Terms of Use')) {
         return false;
       }
 
-      // Explicit check: Only run if an "Interconnection Agreement" dialog specifically exists
-      const agreementExists = Array.from(document.querySelectorAll('h1, h2, h3, h4, p, span, div, [role="dialog"]')).some(el => {
-        const t = (el.textContent || '').trim();
-        return t.includes('Interconnection Agreement') && t.length < 250;
-      });
-      if (!agreementExists) {
+      // Hard Guard 2: NEVER run if screen contains "Show more layers" or "Create a free account"
+      if (bodyText.includes('Show more layers') || bodyText.includes('Create a free account')) {
+        return false;
+      }
+
+      // Hard Guard 3: If an active auth form or Clerk modal is present, NEVER touch dialogs or backdrops
+      const hasAuthForm = !!querySelectorDeep('.cl-rootBox, .cl-card, .cl-signIn-root, .cl-signUp-root, form, input[type="password"], input[name="identifier"], input[placeholder*="email" i]');
+      if (hasAuthForm) {
         return false;
       }
 
@@ -209,20 +259,13 @@
         }
       }
 
-      const buttonSelectors = ['.terms-gate-accept', 'button[type="submit"]'];
-      let acceptBtn = null;
-      for (const sel of buttonSelectors) {
-        const b = document.querySelector(sel);
-        if (b && b.textContent && b.textContent.includes('Accept')) {
-          acceptBtn = b;
-          break;
-        }
-      }
-
-      if (!acceptBtn) {
-        const buttons = Array.from(document.querySelectorAll('button'));
-        acceptBtn = buttons.find(b => b.textContent && (b.textContent.includes('Accept & continue') || b.textContent.includes('Accept')));
-      }
+      // Strictly enforce: Never click any button whose text is not strictly /^(accept\s*(&|and)?\s*continue|i\s*agree)$/i
+      const acceptRegex = /^(accept\s*(&|and)?\s*continue|i\s*agree)$/i;
+      const buttons = Array.from(document.querySelectorAll('button, .terms-gate-accept'));
+      const acceptBtn = buttons.find(b => {
+        const t = (b.textContent || '').trim();
+        return acceptRegex.test(t);
+      });
 
       if (acceptBtn) {
         if (acceptBtn.disabled) {
@@ -235,7 +278,7 @@
 
       const modalElements = Array.from(document.querySelectorAll('div, section')).filter(el => {
         const txt = el.textContent || '';
-        return txt.includes('Interconnection Agreement') && (
+        return txt.includes('Interconnection Agreement') && !txt.includes('Show more layers') && !txt.includes('Create a free account') && (
           el.getAttribute('role') === 'dialog' || 
           el.classList.contains('modal') || 
           (el.style && el.style.position === 'fixed')
@@ -264,7 +307,10 @@
     autoAcceptAgreement();
 
     const canvas = document.querySelector('canvas.mapboxgl-canvas, canvas.maplibregl-canvas');
-    const dialog = Array.from(document.querySelectorAll('*')).find(el => el.textContent && el.textContent.includes('Interconnection Agreement'));
+    const dialog = Array.from(document.querySelectorAll('*')).find(el => {
+      const txt = el.textContent || '';
+      return txt.includes('Interconnection Agreement') && !txt.includes('Show more layers');
+    });
     if ((canvas && !dialog && agreementPollAttempts > 15) || agreementPollAttempts > 80) {
       clearInterval(agreementObserver);
     }
@@ -275,7 +321,7 @@
       for (const m of mutations) {
         if (m.addedNodes && m.addedNodes.length > 0) {
           const hasDialog = Array.from(m.addedNodes).some(n => 
-            n.nodeType === 1 && n.textContent && n.textContent.includes('Interconnection Agreement')
+            n.nodeType === 1 && n.textContent && n.textContent.includes('Interconnection Agreement') && !n.textContent.includes('Show more layers')
           );
           if (hasDialog) {
             autoAcceptAgreement();
@@ -287,7 +333,7 @@
     setTimeout(() => domObserver.disconnect(), 25000);
   } catch (e) {}
 
-  // 6. Autonomous OpenGridWorks Sign-Up / Sign-In & Reactive Gate Interceptor
+  // 6. Autonomous OpenGridWorks Programmatic Clerk SDK & Reactive Gate Interceptor
   function updatePierreAuthBadge(text, color = '#10b981') {
     const statusText = document.getElementById('pierre-status-text');
     const statusDot = document.getElementById('pierre-status-dot');
@@ -378,22 +424,42 @@
   }
 
   function isUserAuthenticated() {
+    // 1. Primary Clerk SDK check (Ground Truth)
+    if (window.Clerk && (window.Clerk.user || (window.Clerk.session && window.Clerk.session.status === 'active'))) {
+      return true;
+    }
+
+    // 2. Cookie check for Clerk session / JWT
+    const hasCookieToken = document.cookie.split(';').some(c => {
+      const [k, v] = c.trim().split('=');
+      return (k.includes('__client') || k.includes('__session') || k.includes('clerk')) && v && v.length > 20;
+    });
+
+    // 3. Local / Session storage check for Clerk token
     const tokens = extractAuthTokens();
-    const hasClerkJwt = Object.keys(tokens).some(k => 
+    const hasStorageToken = Object.keys(tokens).some(k => 
       (k.includes('clerk') || k.includes('token') || k.includes('jwt') || k.includes('session')) && 
       tokens[k] && tokens[k].length > 20
     );
-    const userTrigger = document.querySelector(
+
+    // 4. UI indicators (user button / avatar / logout)
+    const userTrigger = querySelectorDeep(
       '.cl-userButtonTrigger, .cl-userButton-root, button[aria-label*="user" i], button[aria-label*="account" i], button[aria-label*="profile" i]'
     );
-    const hasLogout = Array.from(document.querySelectorAll('button, a')).some(b => 
-      b.textContent && (b.textContent.includes('Sign out') || b.textContent.includes('Log out') || b.textContent.includes('Déconnexion'))
-    );
-    return !!(hasClerkJwt || userTrigger || hasLogout);
+    const hasLogout = querySelectorAllDeep('button, a').some(b => {
+      const t = (b.textContent || '').trim();
+      return /^(sign out|log out|déconnexion)$/i.test(t);
+    });
+
+    if ((hasCookieToken || hasStorageToken) && (userTrigger || hasLogout)) {
+      return true;
+    }
+
+    return false;
   }
 
   function detectGateModal() {
-    const candidates = Array.from(document.querySelectorAll('h1, h2, h3, h4, [role="heading"], p, span, div[role="dialog"], .modal, [class*="modal" i]'));
+    const candidates = querySelectorAllDeep('h1, h2, h3, h4, [role="heading"], p, span, div[role="dialog"], .modal, [class*="modal" i]');
     for (const el of candidates) {
       const t = (el.textContent || '').trim();
       if (t.length > 0 && t.length < 350) {
@@ -405,19 +471,187 @@
     return null;
   }
 
-  // Modals stay open for user viewing and automated script injection
+  async function waitForClerk(timeoutMs = 4000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (window.Clerk && (window.Clerk.loaded || window.Clerk.client)) {
+        if (!window.Clerk.loaded && typeof window.Clerk.load === 'function') {
+          try { await window.Clerk.load(); } catch (e) {}
+        }
+        return window.Clerk;
+      }
+      await new Promise(r => setTimeout(r, 120));
+    }
+    return (window.Clerk && (window.Clerk.loaded || window.Clerk.client)) ? window.Clerk : null;
+  }
 
+  // Programmatic Clerk JS SDK Authentication (Primary Zero-Race Path)
+  async function runProgrammaticClerkAuth(config) {
+    const clerk = await waitForClerk(4000);
+    if (!clerk || !clerk.client) {
+      console.log('[Pierre HUD] Clerk client SDK not available on window. Falling back to Shadow DOM piercer.');
+      return false;
+    }
+
+    console.log('[Pierre HUD] Clerk client SDK loaded. Starting programmatic authentication...');
+    updatePierreAuthBadge('⏳ CLERK SDK...', '#38bdf8');
+    showPierreToast('⚡ Initiating programmatic Clerk SDK authentication...', 3000);
+
+    // If user already authenticated in Clerk
+    if (clerk.user) {
+      console.log('[Pierre HUD] Clerk SDK: User already authenticated:', clerk.user.primaryEmailAddress?.emailAddress);
+      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+      showPierreToast('🔒 Clerk Session Active & Verified!', 3500);
+      if (typeof window.save_auth_state === 'function') window.save_auth_state();
+      return true;
+    }
+
+    // Step A: Try Programmatic Sign-In First
+    let signInComplete = false;
+    try {
+      console.log('[Pierre HUD] Clerk SDK: Attempting signIn.create for', config.email);
+      const si = await clerk.client.signIn.create({
+        identifier: config.email,
+        password: config.password,
+      });
+
+      if (si.status === 'complete') {
+        console.log('[Pierre HUD] Clerk SDK: Sign-In COMPLETE. Setting active session:', si.createdSessionId);
+        await clerk.setActive({ session: si.createdSessionId });
+        signInComplete = true;
+      } else if (si.status === 'needs_first_factor' || si.status === 'needs_second_factor') {
+        console.log('[Pierre HUD] Clerk SDK: Sign-In requires OTP. Factors:', si.supportedFirstFactors);
+        const emailFactor = (si.supportedFirstFactors || []).find(f => f.strategy === 'email_code');
+        if (emailFactor) {
+          await si.prepareFirstFactor({ strategy: 'email_code', emailAddressId: emailFactor.emailAddressId });
+          showPierreToast('⏳ Waiting for 6-digit Proton Mail OTP...', 10000);
+          updatePierreAuthBadge('⏳ FETCHING OTP...', '#f59e0b');
+
+          let otpCode = null;
+          if (window.pywebview && window.pywebview.api && window.pywebview.api.get_email_otp) {
+            const res = await window.pywebview.api.get_email_otp(60);
+            otpCode = (res && typeof res === 'object') ? res.code : res;
+          } else {
+            const endpoint = window.__PIERRE_API_ENDPOINT__ ? window.__PIERRE_API_ENDPOINT__.replace('/api/snapshot', '/api/otp') : '/api/otp';
+            const r = await fetch(endpoint + '?timeout=60');
+            const j = await r.json();
+            otpCode = j?.code;
+          }
+
+          if (otpCode) {
+            const verified = await si.attemptFirstFactor({ strategy: 'email_code', code: String(otpCode).trim() });
+            if (verified.status === 'complete') {
+              await clerk.setActive({ session: verified.createdSessionId });
+              signInComplete = true;
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[Pierre HUD] Clerk SDK: Sign-In error (will attempt Sign-Up):', err?.message || err);
+    }
+
+    if (signInComplete) {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
+        try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
+      }
+      if (typeof window.save_auth_state === 'function') window.save_auth_state();
+      updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+      showPierreToast('🔒 Authenticated via Clerk SDK!', 4000);
+      return true;
+    }
+
+    // Step B: Programmatic Sign-Up + Automated Proton OTP Verification
+    try {
+      console.log('[Pierre HUD] Clerk SDK: Attempting signUp.create for', config.email);
+      updatePierreAuthBadge('⏳ SIGNING UP...', '#38bdf8');
+      showPierreToast(`Creating OpenGridWorks account for ${config.email}...`, 4000);
+
+      const su = await clerk.client.signUp.create({
+        emailAddress: config.email,
+        password: config.password,
+        firstName: config.first_name || 'Pierre',
+        lastName: config.last_name || 'Rouleau'
+      });
+
+      console.log('[Pierre HUD] Clerk SDK: Sign-Up created. Preparing email_code verification...');
+      await su.prepareEmailAddressVerification({ strategy: 'email_code' });
+      showPierreToast('⏳ Waiting for 6-digit Proton Mail OTP...', 10000);
+      updatePierreAuthBadge('⏳ FETCHING OTP...', '#f59e0b');
+
+      let otpCode = null;
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.get_email_otp) {
+        const res = await window.pywebview.api.get_email_otp(60);
+        otpCode = (res && typeof res === 'object') ? res.code : res;
+      } else {
+        const endpoint = window.__PIERRE_API_ENDPOINT__ ? window.__PIERRE_API_ENDPOINT__.replace('/api/snapshot', '/api/otp') : '/api/otp';
+        const r = await fetch(endpoint + '?timeout=60');
+        const j = await r.json();
+        otpCode = j?.code;
+      }
+
+      if (otpCode) {
+        console.log('[Pierre HUD] Clerk SDK: Attempting email verification with OTP code:', otpCode);
+        const verified = await su.attemptEmailAddressVerification({ code: String(otpCode).trim() });
+        if (verified.status === 'complete') {
+          console.log('[Pierre HUD] Clerk SDK: Sign-Up COMPLETE. Setting active session:', verified.createdSessionId);
+          await clerk.setActive({ session: verified.createdSessionId });
+          if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
+            try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
+          }
+          if (typeof window.save_auth_state === 'function') window.save_auth_state();
+          updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+          showPierreToast('🔒 Account Created & Authenticated!', 4000);
+          return true;
+        } else {
+          console.warn('[Pierre HUD] Clerk SDK: Sign-Up verification incomplete. Status:', verified.status);
+        }
+      } else {
+        console.warn('[Pierre HUD] Clerk SDK: OTP retrieval timed out.');
+        updatePierreAuthBadge('⚠️ OTP TIMEOUT', '#ef4444');
+        showPierreToast('⚠️ Proton OTP retrieval timed out.', 4000);
+      }
+    } catch (err) {
+      console.warn('[Pierre HUD] Clerk SDK: Sign-Up error:', err?.message || err);
+      const errStr = JSON.stringify(err || {}).toLowerCase() + ' ' + (err?.message || '').toLowerCase();
+      if (errStr.includes('already exists') || errStr.includes('form_identifier_exists')) {
+        console.log('[Pierre HUD] Account already registered. Retrying Clerk Sign-In...');
+        try {
+          const si2 = await clerk.client.signIn.create({
+            identifier: config.email,
+            password: config.password,
+          });
+          if (si2.status === 'complete') {
+            await clerk.setActive({ session: si2.createdSessionId });
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
+              try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
+            }
+            if (typeof window.save_auth_state === 'function') window.save_auth_state();
+            updatePierreAuthBadge('🔒 AUTH LOCKED', '#10b981');
+            showPierreToast('🔒 Clerk Authenticated & Active!', 4000);
+            return true;
+          }
+        } catch (si2Err) {
+          console.warn('[Pierre HUD] Secondary Sign-In attempt failed:', si2Err?.message || si2Err);
+        }
+      }
+    }
+
+    return false;
+  }
+
+  // Fallback Deep Shadow-DOM Piercer Authentication
   async function handleOtpVerification() {
-    console.log('[Pierre HUD] Checking for OTP verification input...');
+    console.log('[Pierre HUD] Checking for OTP verification input via Deep Piercer...');
     const otpInputFound = await waitFor(() => {
-      const single = document.querySelector(
+      const single = querySelectorDeep(
         'input[autocomplete="one-time-code"], input[name*="code" i], input[maxlength="6"], input[placeholder*="code" i]'
       );
       if (single) return { type: 'single', el: single };
-      const multi = document.querySelectorAll(
+      const multi = querySelectorAllDeep(
         'input[maxlength="1"], input[data-index], .cl-otpCodeField input, input[name*="code-"]'
       );
-      if (multi.length >= 6) return { type: 'multi', elements: Array.from(multi).slice(0, 6) };
+      if (multi.length >= 6) return { type: 'multi', elements: multi.slice(0, 6) };
       return null;
     }, 15000);
 
@@ -439,8 +673,8 @@
         console.error('[Pierre HUD] Error calling get_email_otp:', err);
       }
 
-      if (otpRes && otpRes.status === 'success' && otpRes.code) {
-        const code = String(otpRes.code).trim();
+      if (otpRes && (otpRes.status === 'success' || otpRes.code)) {
+        const code = String(otpRes.code || otpRes).trim();
         console.log('[Pierre HUD] Received OTP code from Proton Mail:', code);
         updatePierreAuthBadge(`⚡ INJECTING OTP: ${code}`, '#06b6d4');
         showPierreToast(`⚡ Injecting OTP code: ${code}`, 3000);
@@ -460,7 +694,8 @@
         }
 
         await new Promise(r => setTimeout(r, 500));
-        const verifyBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
+        const verifyButtons = querySelectorAllDeep('button[type="submit"], button.cl-formButtonPrimary').filter(b => !isCloseButton(b));
+        const verifyBtn = verifyButtons[0];
         if (verifyBtn && !verifyBtn.disabled) {
           verifyBtn.click();
         }
@@ -477,45 +712,44 @@
   }
 
   async function executeSignUpFlow(config, modal) {
-    console.log('[Pierre HUD] Starting Path A: First-time Sign Up for', config.email);
+    console.log('[Pierre HUD] Fallback Path A: Deep DOM Sign Up for', config.email);
     updatePierreAuthBadge('⏳ SIGNING UP...', '#38bdf8');
     showPierreToast(`Creating OpenGridWorks account for ${config.email}...`, 4000);
 
-    // 1. Locate and click "Sign up" button inside modal or document
-    let signUpBtn = null;
+    // 1. Locate and click "Sign up" button (ensuring we NEVER click close buttons)
     const searchScope = modal || document;
-    const buttons = Array.from(searchScope.querySelectorAll('button, a, [role="button"], [role="tab"]'));
-    signUpBtn = buttons.find(b => {
+    let buttons = querySelectorAllDeep('button, a, [role="button"], [role="tab"]', searchScope).filter(b => !isCloseButton(b));
+    let signUpBtn = buttons.find(b => {
       const t = (b.textContent || '').trim().toLowerCase();
       return (t === 'sign up' || t === 'create account' || t === "s'inscrire") && !t.includes('sign in');
     });
 
     if (!signUpBtn && modal !== document) {
-      const allButtons = Array.from(document.querySelectorAll('button, a, [role="button"], [role="tab"]'));
-      signUpBtn = allButtons.find(b => {
+      buttons = querySelectorAllDeep('button, a, [role="button"], [role="tab"]').filter(b => !isCloseButton(b));
+      signUpBtn = buttons.find(b => {
         const t = (b.textContent || '').trim().toLowerCase();
         return (t === 'sign up' || t === 'create account' || t === "s'inscrire") && !t.includes('sign in');
       });
     }
 
     if (signUpBtn) {
-      console.log('[Pierre HUD] Clicking Sign Up button...');
+      console.log('[Pierre HUD] Clicking Sign Up button via Deep Piercer...');
       signUpBtn.click();
       await new Promise(r => setTimeout(r, 600));
     }
 
-    // 2. Wait for registration form inputs
+    // 2. Wait for registration form inputs using querySelectorDeep
     const formReady = await waitFor(() => {
-      return document.querySelector('input[type="email"], input[name="emailAddress"], input[name="identifier"], input[name*="email" i]');
+      return querySelectorDeep('input[type="email"], input[name="emailAddress"], input[name="identifier"], input[name*="email" i]');
     }, 8000);
 
     if (!formReady) {
-      console.warn('[Pierre HUD] Registration inputs did not appear.');
+      console.warn('[Pierre HUD] Registration inputs did not appear via Deep Piercer.');
       return false;
     }
 
     // Populate First Name
-    const firstNameInput = document.querySelector(
+    const firstNameInput = querySelectorDeep(
       'input[name="firstName"], input[name*="first" i], input[placeholder*="first" i], input[autocomplete="given-name"]'
     );
     if (firstNameInput) {
@@ -525,7 +759,7 @@
     }
 
     // Populate Last Name
-    const lastNameInput = document.querySelector(
+    const lastNameInput = querySelectorDeep(
       'input[name="lastName"], input[name*="last" i], input[placeholder*="last" i], input[autocomplete="family-name"]'
     );
     if (lastNameInput) {
@@ -535,7 +769,7 @@
     }
 
     // Populate Email
-    const emailInput = document.querySelector(
+    const emailInput = querySelectorDeep(
       'input[type="email"], input[name="emailAddress"], input[name="identifier"], input[name*="email" i]'
     );
     if (emailInput) {
@@ -545,7 +779,7 @@
     }
 
     // Populate Password
-    const passwordInputs = Array.from(document.querySelectorAll('input[type="password"]'));
+    const passwordInputs = querySelectorAllDeep('input[type="password"]');
     for (const pwIn of passwordInputs) {
       pwIn.focus();
       setNativeValue(pwIn, config.password);
@@ -553,7 +787,7 @@
     }
 
     // Accept Terms checkbox if present
-    const termsCheckbox = document.querySelector('input[type="checkbox"]:not(:checked), [role="checkbox"][aria-checked="false"]');
+    const termsCheckbox = querySelectorDeep('input[type="checkbox"]:not(:checked), [role="checkbox"][aria-checked="false"]');
     if (termsCheckbox) {
       termsCheckbox.click();
       if (termsCheckbox.checked !== undefined) termsCheckbox.checked = true;
@@ -561,15 +795,15 @@
       await new Promise(r => setTimeout(r, 120));
     }
 
-    // Submit form
-    const submitBtn = document.querySelector(
+    // Submit form (ensuring we NEVER click close buttons)
+    const submitBtn = querySelectorDeep(
       'button.cl-formButtonPrimary, .cl-signUp-root button[type="submit"], button[type="submit"]'
-    ) || Array.from(document.querySelectorAll('button')).find(b => {
+    ) || querySelectorAllDeep('button').filter(b => !isCloseButton(b)).find(b => {
       const t = (b.textContent || '').trim().toLowerCase();
       return t === 'continue' || t === 'sign up' || t === 'create account';
     });
 
-    if (submitBtn) {
+    if (submitBtn && !isCloseButton(submitBtn)) {
       console.log('[Pierre HUD] Submitting Sign Up form...');
       submitBtn.click();
     } else if (emailInput) {
@@ -578,7 +812,7 @@
 
     // 3. Auto-fallback: Check if account already exists
     const alreadyExists = await waitFor(() => {
-      const errNodes = Array.from(document.querySelectorAll('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div')).filter(el => {
+      const errNodes = querySelectorAllDeep('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div').filter(el => {
         const t = (el.textContent || '').trim().toLowerCase();
         return /already exists|already taken|already registered|sign in instead|account already/i.test(t);
       });
@@ -586,12 +820,12 @@
     }, 3200, 200);
 
     if (alreadyExists) {
-      console.log('[Pierre HUD] Account already registered! Marking account registered and switching to Sign In...');
+      console.log('[Pierre HUD] Account already registered! Switching to Sign In...');
       showPierreToast('Account already registered! Switching to Sign In...', 3000);
       if (window.pywebview && window.pywebview.api && window.pywebview.api.mark_account_registered) {
         try { await window.pywebview.api.mark_account_registered(); } catch (e) {}
       }
-      const signInLink = Array.from(document.querySelectorAll('a, button, [role="button"], [role="tab"]')).find(el => {
+      const signInLink = querySelectorAllDeep('a, button, [role="button"], [role="tab"]').filter(b => !isCloseButton(b)).find(el => {
         const t = (el.textContent || '').trim().toLowerCase();
         return (t === 'sign in' || t === 'log in' || t.includes('sign in')) && !t.includes('sign up');
       });
@@ -607,20 +841,20 @@
   }
 
   async function executeSignInFlow(config, modal) {
-    console.log('[Pierre HUD] Starting Path B: Sign In for', config.email);
+    console.log('[Pierre HUD] Fallback Path B: Deep DOM Sign In for', config.email);
     updatePierreAuthBadge('⏳ SIGNING IN...', '#38bdf8');
     showPierreToast(`Signing into OpenGridWorks via ${config.email}...`, 4000);
 
     // 1. Locate Sign In button if not already in sign-in form
-    let emailInput = document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]');
+    let emailInput = querySelectorDeep('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]');
     if (!emailInput) {
       const searchScope = modal || document;
-      let signInBtn = Array.from(searchScope.querySelectorAll('button, a, [role="button"], [role="tab"]')).find(b => {
+      let signInBtn = querySelectorAllDeep('button, a, [role="button"], [role="tab"]', searchScope).filter(b => !isCloseButton(b)).find(b => {
         const t = (b.textContent || '').trim().toLowerCase();
         return (t === 'sign in' || t === 'log in' || t === 'connexion') && !t.includes('sign up');
       });
       if (!signInBtn && modal !== document) {
-        signInBtn = Array.from(document.querySelectorAll('button, a, [role="button"], [role="tab"]')).find(b => {
+        signInBtn = querySelectorAllDeep('button, a, [role="button"], [role="tab"]').filter(b => !isCloseButton(b)).find(b => {
           const t = (b.textContent || '').trim().toLowerCase();
           return (t === 'sign in' || t === 'log in' || t === 'connexion') && !t.includes('sign up');
         });
@@ -631,7 +865,7 @@
         await new Promise(r => setTimeout(r, 500));
       }
       emailInput = await waitFor(() => 
-        document.querySelector('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]'),
+        querySelectorDeep('input[type="email"], input[name="identifier"], input[placeholder*="email" i], input[name*="email" i]'),
         8000
       );
     }
@@ -648,8 +882,8 @@
     await new Promise(r => setTimeout(r, 300));
 
     // Click Continue / Submit
-    const continueBtn = document.querySelector('button[type="submit"], button.cl-formButtonPrimary, .cl-signIn-root button[type="submit"]');
-    if (continueBtn) {
+    const continueBtn = querySelectorDeep('button[type="submit"], button.cl-formButtonPrimary, .cl-signIn-root button[type="submit"]');
+    if (continueBtn && !isCloseButton(continueBtn)) {
       continueBtn.click();
     } else {
       emailInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
@@ -657,7 +891,7 @@
 
     // 3. Auto-fallback: Check if account does not exist / not found
     const notFoundError = await waitFor(() => {
-      const errNodes = Array.from(document.querySelectorAll('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div')).filter(el => {
+      const errNodes = querySelectorAllDeep('.cl-formFieldErrorText, .cl-formAlert, .cl-alert, [role="alert"], p, span, div').filter(el => {
         const t = (el.textContent || '').trim().toLowerCase();
         return /not found|no account|doesn't exist|couldn't find|invalid identifier|user not found/i.test(t);
       });
@@ -667,7 +901,7 @@
     if (notFoundError) {
       console.log('[Pierre HUD] Account not found! Falling back to Path A (Sign Up)...');
       showPierreToast('Account does not exist yet. Switching to Sign Up...', 3000);
-      const signUpLink = Array.from(document.querySelectorAll('a, button, [role="button"], [role="tab"]')).find(el => {
+      const signUpLink = querySelectorAllDeep('a, button, [role="button"], [role="tab"]').filter(b => !isCloseButton(b)).find(el => {
         const t = (el.textContent || '').trim().toLowerCase();
         return (t === 'sign up' || t === 'create account' || t.includes('sign up')) && !t.includes('sign in');
       });
@@ -680,7 +914,7 @@
 
     // 4. Fill password if password input appears
     const passwordInput = await waitFor(() => 
-      document.querySelector('input[type="password"], input[name="password"]'),
+      querySelectorDeep('input[type="password"], input[name="password"]'),
       4000
     );
 
@@ -689,8 +923,8 @@
       passwordInput.focus();
       setNativeValue(passwordInput, config.password);
       await new Promise(r => setTimeout(r, 300));
-      const pwSubmit = document.querySelector('button[type="submit"], button.cl-formButtonPrimary');
-      if (pwSubmit) pwSubmit.click();
+      const pwSubmit = querySelectorDeep('button[type="submit"], button.cl-formButtonPrimary');
+      if (pwSubmit && !isCloseButton(pwSubmit)) pwSubmit.click();
     }
 
     // 5. Handle OTP verification if requested
@@ -707,7 +941,7 @@
 
     window.__PIERRE_AUTH_IN_FLIGHT__ = true;
     try {
-      await new Promise(r => setTimeout(r, options.triggeredByGateModal ? 200 : 1500));
+      await new Promise(r => setTimeout(r, options.triggeredByGateModal ? 200 : 1200));
 
       // 1. Check if already logged in (skip if forceManual or an auth modal is actively open)
       const modal = options.modalElement || detectGateModal();
@@ -736,14 +970,25 @@
         return;
       }
 
-      // 3. Smart routing: Sign-Up (Path A) vs Sign-In (Path B)
-      if (!config.account_registered) {
-        await executeSignUpFlow(config, modal);
-      } else {
-        await executeSignInFlow(config, modal);
+      // 3. PRIMARY PATH: Direct Clerk JS SDK Programmatic Auth (Zero Modal Race)
+      let sdkSuccess = false;
+      try {
+        sdkSuccess = await runProgrammaticClerkAuth(config);
+      } catch (sdkErr) {
+        console.warn('[Pierre HUD] Clerk SDK path encountered an issue:', sdkErr);
       }
 
-      // 4. Post-auth check and persistence (modals remain open for user viewing and verification)
+      // 4. FALLBACK PATH: Deep Shadow-DOM Piercer DOM automation if SDK path did not authenticate
+      if (!sdkSuccess && !isUserAuthenticated()) {
+        console.log('[Pierre HUD] Executing Shadow DOM piercer fallback flow...');
+        if (!config.account_registered) {
+          await executeSignUpFlow(config, modal);
+        } else {
+          await executeSignInFlow(config, modal);
+        }
+      }
+
+      // 5. Post-auth check and persistence
       await new Promise(r => setTimeout(r, 1500));
       if (isUserAuthenticated()) {
         console.log('[Pierre HUD] Autonomous authentication SUCCESSFUL! Locking vault...');
