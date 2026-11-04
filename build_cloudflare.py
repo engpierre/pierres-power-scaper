@@ -1,0 +1,2666 @@
+#!/usr/bin/env python3
+"""
+build_cloudflare.py
+===================
+Phase 2 (Step 2): Full North American High-Voltage Transmission Grid, Substations,
+and Hyperscale Datacenters Injection with Live Keyless ArcGIS Tile/Feature Streaming.
+COMPLETELY ISOLATED from desktop application (leaves main.py, web_server.py, and src/ 100% untouched).
+
+Features:
+1. Ingests and deduplicates ALL grid vector layers from:
+   - data/raw/*.json & data/raw/*.geojson
+   - data/cache/na_grid_enrichment.json (190 HV lines, 43 bulk substations, 30 datacenters)
+   - data/enbridge_corridors.geojson (14 strategic energy corridors & hubs)
+2. Interactive Map Layers with Full Popup Telemetry:
+   - 🏭 1,876+ Power Plants (colored by fuel tech, sized by MW capacity)
+   - ⚡ HV Transmission Lines (Color-coded: 735/765kV Magenta, 500kV Red-Orange, 345kV Amber, 230kV Lime, 115-138kV Cyan, HVDC Electric Blue)
+   - 🔌 Bulk Substations (Custom diamond markers, voltage class, operator, bus metadata)
+   - 🖥️ Hyperscale Datacenters & AI Hubs (Custom server-node markers, operator, MW load demand)
+   - 🛢️ Enbridge Pipeline Corridors & Terminals (Dawn Hub, Line 5, Line 9, Mainline, Flamborough)
+   - 🌐 Live HIFLD / ArcGIS FeatureServer Overlay (Streams local transmission lines dynamically at zoom >= 8)
+3. Multi-Dimensional Filter Drawer (Desktop UI Parity):
+   - 6-metric Telemetry Dashboard (Facilities, Filtered Capacity, Lines, Substations, Datacenters, Pipelines)
+   - 6 Master Infrastructure Layer Switches
+   - 6 Transmission Voltage (kV) Class Toggles (765/735kV, 500kV, 345kV, 230kV, 115-138kV, HVDC)
+   - Fuel / Technology Matrix with live badge counts (Nuclear, Hydro, Gas, Storage, Wind, Solar, Other)
+   - Capacity (MW) Slider & Quick Presets (All, >=50MW, >=250MW, >=500MW, >=1GW)
+   - Jurisdiction Filters (Canada, US, and Provinces/Border States: QC, ON, AB, BC, NY, MI, MN, VT, ME, etc.)
+   - Operating Status Filters (All, Operating, Planned)
+4. Keyless Production Basemaps (Esri Dark Gray, Satellite Hybrid, OpenStreetMap Topo).
+5. Pierre HUD Command Dock (7 macro-corridor viewports, search bar, vector snapshot export, lock button).
+6. Security PIN Lock ('521521').
+7. Emits single self-contained: cloudflare_deploy/index.html.
+"""
+
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import sys
+import urllib.request
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+RAW_DIR = DATA_DIR / "raw"
+CACHE_DIR = DATA_DIR / "cache"
+CACHE_FILE = CACHE_DIR / "na_grid_enrichment.json"
+ENBRIDGE_GEOJSON_PATH = DATA_DIR / "enbridge_corridors.geojson"
+DEPLOY_DIR = BASE_DIR / "cloudflare_deploy"
+OUTPUT_HTML = DEPLOY_DIR / "index.html"
+
+PIN_PASSKEY = "521521"
+
+# Curated Core Cross-Border Interties
+CURATED_TRANSMISSION_CORRIDORS = [
+    {
+        "type": "Feature",
+        "properties": {
+            "name": "CHPE — Champlain Hudson Power Express",
+            "voltage_kv": 400,
+            "volt_class": "345",
+            "is_hvdc": True,
+            "type": "HVDC Underground & Submarine Cable",
+            "capacity_mw": 1250,
+            "operator": "Transmission Developers Inc. / Hydro-Québec",
+            "status": "Under Construction / Commissioning",
+            "description": "339-mile HVDC intertie delivering 1,250 MW of clean Canadian hydro from the Quebec-US border through Lake Champlain and the Hudson River into Astoria, Queens, NYC."
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-73.3500, 45.0100], [-73.3600, 44.7500], [-73.4000, 44.4800],
+                [-73.4500, 44.0500], [-73.6800, 43.3100], [-73.7500, 42.6500],
+                [-73.8500, 42.2500], [-73.9500, 41.7000], [-73.9800, 41.2000],
+                [-73.9100, 40.7700]
+            ]
+        }
+    },
+    {
+        "type": "Feature",
+        "properties": {
+            "name": "Hydro-Québec 735 kV Northern Bulk Spine (LG-2 to Montreal)",
+            "voltage_kv": 735,
+            "volt_class": "735",
+            "is_hvdc": False,
+            "type": "735 kV AC Bulk Transmission",
+            "capacity_mw": 16000,
+            "operator": "Hydro-Québec TransÉnergie",
+            "status": "Operational",
+            "description": "World's premier 735,000-volt bulk power backbone transmitting over 16,000 MW from James Bay hydro complexes (La Grande) south to Montreal and Quebec City load centers."
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-77.7400, 53.7900], [-77.2000, 52.2000], [-76.5000, 50.1000],
+                [-74.8000, 48.2000], [-73.6500, 46.5000], [-73.5800, 45.5000]
+            ]
+        }
+    },
+    {
+        "type": "Feature",
+        "properties": {
+            "name": "NECEC — New England Clean Energy Connect",
+            "voltage_kv": 320,
+            "volt_class": "345",
+            "is_hvdc": True,
+            "type": "HVDC Transmission",
+            "capacity_mw": 1200,
+            "operator": "Avangrid / Central Maine Power / Hydro-Québec",
+            "status": "Under Construction",
+            "description": "145-mile transmission link bringing 1,200 MW of renewable power from Quebec through western Maine to Lewiston, supplying ISO-New England."
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-70.6200, 45.4500], [-70.1800, 45.1500], [-69.8500, 44.8200], [-70.2100, 44.1000]
+            ]
+        }
+    },
+    {
+        "type": "Feature",
+        "properties": {
+            "name": "Bruce-to-Milton 500 kV Double Circuit",
+            "voltage_kv": 500,
+            "volt_class": "500",
+            "is_hvdc": False,
+            "type": "500 kV AC Double Circuit",
+            "capacity_mw": 6500,
+            "operator": "Hydro One Networks",
+            "status": "Operational",
+            "description": "Crucial 180 km double-circuit transmission artery delivering 6,500 MW from Bruce Nuclear Generating Station directly into the Greater Toronto Area at Milton Switching Station."
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-81.5900, 44.3200], [-81.1200, 44.0500], [-80.5500, 43.8500], [-79.9200, 43.5200]
+            ]
+        }
+    },
+    {
+        "type": "Feature",
+        "properties": {
+            "name": "Great Northern Transmission Line (MB ➔ MN)",
+            "voltage_kv": 500,
+            "volt_class": "500",
+            "is_hvdc": False,
+            "type": "500 kV AC Cross-Border Intertie",
+            "capacity_mw": 883,
+            "operator": "Minnesota Power / Manitoba Hydro",
+            "status": "Operational",
+            "description": "224-mile 500 kV cross-border line delivering clean Manitoba hydro across the US border in Roseau County south to Grand Rapids, Minnesota."
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-96.8500, 49.3500], [-96.0000, 49.0000], [-94.8500, 47.9500], [-93.5200, 47.2300]
+            ]
+        }
+    }
+]
+
+
+def fetch_or_fallback(url: str, timeout: int = 6) -> str:
+    """Fetch external web resource or return empty string on network failure."""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PierrePowerScraper/2.5"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return response.read().decode("utf-8", errors="replace")
+    except Exception as e:
+        print(f"[WARN] Failed to fetch {url}: {e}", file=sys.stderr)
+        return ""
+
+
+def load_enbridge_data() -> dict:
+    """Load Enbridge pipeline & strategic hub corridors."""
+    if ENBRIDGE_GEOJSON_PATH.is_file():
+        try:
+            with open(ENBRIDGE_GEOJSON_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                print(f"[INFO] Loaded Enbridge corridors: {len(data.get('features', []))} features.")
+                return data
+        except Exception as e:
+            print(f"[ERROR] Failed to read Enbridge GeoJSON: {e}", file=sys.stderr)
+    return {"type": "FeatureCollection", "features": []}
+
+
+def load_grid_enrichment() -> dict:
+    """Load cached North American transmission lines, substations, and datacenters."""
+    if CACHE_FILE.is_file():
+        try:
+            with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                lines_cnt = len(data.get("transmission_lines", []))
+                subs_cnt = len(data.get("substations", []))
+                dcs_cnt = len(data.get("datacenters", []))
+                print(f"[INFO] Loaded NA grid enrichment cache: {lines_cnt} lines, {subs_cnt} substations, {dcs_cnt} datacenters.")
+                return data
+        except Exception as e:
+            print(f"[WARN] Failed to read NA grid enrichment cache: {e}", file=sys.stderr)
+    return {"transmission_lines": [], "substations": [], "datacenters": []}
+
+
+def normalize_province_code(state_name: str) -> str:
+    """Normalize Canadian province or US state name to standard 2-letter abbreviation."""
+    if not state_name:
+        return "OTHER"
+    sn = state_name.strip()
+    mapping = {
+        "quebec": "QC", "québec": "QC", "qc": "QC",
+        "ontario": "ON", "on": "ON",
+        "alberta": "AB", "ab": "AB",
+        "british columbia": "BC", "bc": "BC",
+        "manitoba": "MB", "mb": "MB",
+        "saskatchewan": "SK", "sk": "SK",
+        "new brunswick": "NB", "nb": "NB",
+        "nova scotia": "NS", "ns": "NS",
+        "newfoundland and labrador": "NL", "newfoundland": "NL", "nl": "NL",
+        "prince edward island": "PE", "pe": "PE"
+    }
+    return mapping.get(sn.lower(), sn.upper()[:2])
+
+
+def ingest_all_raw_data() -> tuple[dict, dict, dict, dict]:
+    """
+    Ingests and deduplicates ALL layers:
+    - data/raw/*.json & *.geojson
+    - data/cache/na_grid_enrichment.json
+    Returns (plants_fc, lines_fc, substations_fc, datacenters_fc).
+    """
+    raw_files = sorted(RAW_DIR.glob("*.json")) + sorted(RAW_DIR.glob("*.geojson"))
+    print(f"[INFO] Scanning data/raw/ directory ({len(raw_files)} files found)...")
+
+    plants_dict = {}
+    lines_list = list(CURATED_TRANSMISSION_CORRIDORS)
+    substations_list = []
+    datacenters_list = []
+
+    # 1. Ingest raw scraper outputs
+    for fpath in raw_files:
+        try:
+            with open(fpath, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception as e:
+            print(f"[WARN] Could not parse {fpath.name}: {e}", file=sys.stderr)
+            continue
+
+        print(f"  • Reading {fpath.name}...")
+
+        # Plants
+        for p in raw.get("plants", []):
+            coords = p.get("coordinates")
+            if not coords or len(coords) != 2:
+                continue
+            props = p.get("properties", {})
+            pid = p.get("id") or props.get("plant_marker_id") or p.get("name")
+            if not pid or pid in plants_dict:
+                continue
+
+            cap = p.get("capacity_mw") or props.get("capacity_mw")
+            try:
+                cap_f = float(cap) if cap is not None else 0.0
+            except ValueError:
+                cap_f = 0.0
+
+            raw_fuel = (props.get("tech_bucket") or p.get("fuel") or "other").lower()
+            fuel = "other"
+            if "nuclear" in raw_fuel: fuel = "nuclear"
+            elif "hydro" in raw_fuel: fuel = "hydro"
+            elif "gas" in raw_fuel or "thermal" in raw_fuel or "oil" in raw_fuel: fuel = "gas"
+            elif "storage" in raw_fuel or "battery" in raw_fuel: fuel = "storage"
+            elif "wind" in raw_fuel: fuel = "wind"
+            elif "solar" in raw_fuel: fuel = "solar"
+
+            status = (props.get("status_bucket") or p.get("status") or "operating").lower()
+            operator = props.get("entity_name") or p.get("operator", "")
+            raw_state = props.get("plant_state") or p.get("state", "")
+            state_code = normalize_province_code(raw_state)
+            country = "Canada"
+            if state_code in ["NY", "MI", "MN", "VT", "ME", "ID", "OR", "WA", "IL", "OH", "PA", "IN", "WI", "ND", "MT", "TX", "VA", "CA", "AZ", "IA"]:
+                country = "US"
+            elif props.get("country"):
+                country = props.get("country")
+
+            plants_dict[pid] = {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": coords},
+                "properties": {
+                    "id": pid,
+                    "name": p.get("name") or props.get("plant_name", "Power Facility"),
+                    "capacity_mw": round(cap_f, 1),
+                    "fuel": fuel,
+                    "status": "operating" if "op" in status else "planned",
+                    "operator": operator,
+                    "state": state_code,
+                    "state_name": raw_state or state_code,
+                    "country": country
+                }
+            }
+
+        # Rendered features (e.g. Points from map views)
+        for rf in raw.get("rendered_features", []):
+            geom_type = rf.get("geometryType")
+            coords = rf.get("coordinates")
+            props = rf.get("properties", {})
+            if geom_type == "Point" and coords and len(coords) == 2:
+                pid = props.get("plant_marker_id") or props.get("node_id") or props.get("plant_id")
+                if pid and pid not in plants_dict:
+                    cap = props.get("capacity_mw")
+                    try:
+                        cap_f = float(cap) if cap is not None else 0.0
+                    except ValueError:
+                        cap_f = 0.0
+
+                    raw_fuel = (props.get("tech_bucket") or "other").lower()
+                    fuel = "other"
+                    if "nuclear" in raw_fuel: fuel = "nuclear"
+                    elif "hydro" in raw_fuel: fuel = "hydro"
+                    elif "gas" in raw_fuel or "thermal" in raw_fuel: fuel = "gas"
+                    elif "storage" in raw_fuel or "battery" in raw_fuel: fuel = "storage"
+                    elif "wind" in raw_fuel: fuel = "wind"
+                    elif "solar" in raw_fuel: fuel = "solar"
+
+                    raw_state = props.get("plant_state") or props.get("state", "")
+                    state_code = normalize_province_code(raw_state)
+                    country = "Canada"
+                    if state_code in ["NY", "MI", "MN", "VT", "ME", "ID", "OR", "WA", "IL", "OH", "PA", "IN", "WI", "ND", "MT", "TX", "VA", "CA", "AZ", "IA"]:
+                        country = "US"
+                    elif props.get("country"):
+                        country = props.get("country")
+
+                    status = (props.get("status_bucket") or props.get("status") or "operating").lower()
+
+                    plants_dict[pid] = {
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": coords},
+                        "properties": {
+                            "id": pid,
+                            "name": props.get("plant_name") or props.get("aeso_name_facility", "Power Facility"),
+                            "capacity_mw": round(cap_f, 1),
+                            "fuel": fuel,
+                            "status": "operating" if "op" in status else "planned",
+                            "operator": props.get("entity_name") or props.get("operator", ""),
+                            "state": state_code,
+                            "state_name": raw_state or state_code,
+                            "country": country
+                        }
+                    }
+
+    # 2. Ingest Grid Enrichment Cache (Lines, Substations, Datacenters)
+    enrichment = load_grid_enrichment()
+
+    seen_line_names = {l.get("properties", {}).get("name") for l in lines_list if l.get("properties", {}).get("name")}
+    for l in enrichment.get("transmission_lines", []):
+        name = l.get("properties", {}).get("name")
+        if name and name not in seen_line_names:
+            seen_line_names.add(name)
+            lines_list.append(l)
+
+    seen_subs = set()
+    for s in enrichment.get("substations", []):
+        name = s.get("properties", {}).get("name")
+        if name and name not in seen_subs:
+            seen_subs.add(name)
+            substations_list.append(s)
+
+    seen_dcs = set()
+    for dc in enrichment.get("datacenters", []):
+        name = dc.get("properties", {}).get("name")
+        if name and name not in seen_dcs:
+            seen_dcs.add(name)
+            datacenters_list.append(dc)
+
+    print(f"[OK] Ingestion complete:")
+    print(f"  • Plants: {len(plants_dict)} facilities")
+    print(f"  • Transmission Lines: {len(lines_list)} features")
+    print(f"  • Substations: {len(substations_list)} nodes")
+    print(f"  • Datacenters: {len(datacenters_list)} facilities")
+
+    plants_fc = {"type": "FeatureCollection", "features": list(plants_dict.values())}
+    lines_fc = {"type": "FeatureCollection", "features": lines_list}
+    substations_fc = {"type": "FeatureCollection", "features": substations_list}
+    datacenters_fc = {"type": "FeatureCollection", "features": datacenters_list}
+
+    return plants_fc, lines_fc, substations_fc, datacenters_fc
+
+
+def compile_cloudflare_viewer():
+    """Generates cloudflare_deploy/index.html with full desktop filter parity, keyless basemaps, and PIN lock."""
+    DEPLOY_DIR.mkdir(parents=True, exist_ok=True)
+
+    print("\n[1/4] Ingesting all raw grid data, cached NA grid enrichment, and Enbridge assets...")
+    plants_fc, lines_fc, substations_fc, datacenters_fc = ingest_all_raw_data()
+    enbridge_fc = load_enbridge_data()
+
+    plants_json = json.dumps(plants_fc, separators=(',', ':'))
+    lines_json = json.dumps(lines_fc, separators=(',', ':'))
+    substations_json = json.dumps(substations_fc, separators=(',', ':'))
+    datacenters_json = json.dumps(datacenters_fc, separators=(',', ':'))
+    enbridge_json = json.dumps(enbridge_fc, separators=(',', ':'))
+
+    print("\n[2/4] Inlining Leaflet & Esri Leaflet mapping dependencies...")
+    leaflet_js = fetch_or_fallback("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
+    leaflet_css = fetch_or_fallback("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css")
+    esri_leaflet_js = fetch_or_fallback("https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js")
+
+    leaflet_head = ""
+    if leaflet_css:
+        leaflet_head = f"<style>\n{leaflet_css}\n</style>\n"
+    else:
+        leaflet_head = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />\n'
+
+    mapping_scripts = ""
+    if leaflet_js:
+        mapping_scripts += f"<script>\n{leaflet_js}\n</script>\n"
+    else:
+        mapping_scripts += '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>\n'
+
+    if esri_leaflet_js:
+        mapping_scripts += f"<script>\n{esri_leaflet_js}\n</script>\n"
+    else:
+        mapping_scripts += '<script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>\n'
+
+    print("\n[3/4] Building client interface with Desktop Filter Panel Parity, Grid Vectors & Pierre HUD...")
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pierre's Power Scraper — Full Grid Telemetry & Intelligence</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+  
+  {leaflet_head}
+
+  <style>
+    :root {{
+      --bg: #070b12;
+      --card-bg: rgba(13, 20, 36, 0.94);
+      --card-border: rgba(56, 189, 248, 0.28);
+      --cyan: #38bdf8;
+      --cyan-bright: #06b6d4;
+      --cyan-glow: rgba(56, 189, 248, 0.35);
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --purple: #a855f7;
+      --pink: #f472b6;
+      --rose: #f43f5e;
+      --lime: #84cc16;
+      --teal: #14b8a6;
+      --yellow: #eab308;
+      --danger: #ef4444;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+    }}
+
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+
+    html, body {{
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text);
+    }}
+
+    #map {{
+      width: 100vw;
+      height: 100vh;
+      background: #090d16;
+      z-index: 1;
+    }}
+
+    /* Custom Leaflet Dark Popup */
+    .leaflet-popup-content-wrapper {{
+      background: rgba(15, 23, 42, 0.96) !important;
+      color: #f1f5f9 !important;
+      border: 1px solid rgba(56, 189, 248, 0.35) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85), 0 0 18px rgba(56, 189, 248, 0.22) !important;
+      backdrop-filter: blur(14px) !important;
+    }}
+    .leaflet-popup-tip {{
+      background: rgba(15, 23, 42, 0.96) !important;
+      border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    }}
+    .leaflet-popup-content {{
+      margin: 14px 16px !important;
+      line-height: 1.45 !important;
+      font-size: 12px !important;
+    }}
+    .leaflet-container a.leaflet-popup-close-button {{
+      color: #94a3b8 !important;
+      padding: 8px 10px 0 0 !important;
+    }}
+    .leaflet-container a.leaflet-popup-close-button:hover {{ color: var(--cyan) !important; }}
+
+    /* Zoom Controls */
+    .leaflet-bar a {{
+      background-color: rgba(15, 23, 42, 0.9) !important;
+      color: var(--cyan) !important;
+      border-color: rgba(56, 189, 248, 0.25) !important;
+    }}
+    .leaflet-bar a:hover {{
+      background-color: rgba(30, 41, 59, 0.95) !important;
+      color: #fff !important;
+    }}
+
+    /* Substation Diamond Marker */
+    .sub-diamond-shape {{
+      width: 12px;
+      height: 12px;
+      transform: rotate(45deg);
+      border: 1.5px solid #ffffff;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }}
+    .sub-diamond-shape:hover {{
+      transform: rotate(45deg) scale(1.4);
+    }}
+
+    /* Datacenter Node Marker */
+    .dc-node-box {{
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid #c084fc;
+      box-shadow: 0 0 10px rgba(192, 132, 252, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }}
+    .dc-node-box:hover {{
+      transform: scale(1.35);
+      box-shadow: 0 0 16px rgba(192, 132, 252, 0.95);
+      border-color: #f472b6;
+    }}
+
+    /* =========================================================================
+       PIN PASSKEY OVERLAY
+       ========================================================================= */
+    #pin-overlay {{
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.96) 0%, rgba(7, 11, 18, 0.99) 100%);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }}
+
+    #pin-overlay.unlocked {{
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }}
+
+    .pin-card {{
+      background: rgba(13, 20, 36, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 20px;
+      padding: 32px 28px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 40px rgba(56, 189, 248, 0.25);
+      text-align: center;
+      position: relative;
+    }}
+
+    .pin-badge {{
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }}
+
+    .pin-card h2 {{
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 6px;
+    }}
+
+    .pin-card p {{
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }}
+
+    .pin-dots {{
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }}
+
+    .pin-dot {{
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid rgba(56, 189, 248, 0.4);
+      background: rgba(15, 23, 42, 0.6);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }}
+
+    .pin-dot.filled {{
+      background: var(--cyan);
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+      transform: scale(1.15);
+    }}
+
+    .pin-dot.error {{
+      background: var(--danger);
+      border-color: var(--danger);
+      box-shadow: 0 0 12px var(--danger);
+    }}
+
+    .pin-keypad {{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 290px;
+      margin: 0 auto 16px auto;
+    }}
+
+    .pin-btn {{
+      height: 52px;
+      border-radius: 12px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 19px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      transition: all 0.15s ease;
+    }}
+
+    .pin-btn:hover {{
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--cyan);
+      color: #fff;
+      transform: translateY(-1px);
+    }}
+
+    .pin-btn:active {{
+      transform: translateY(1px);
+      background: rgba(56, 189, 248, 0.35);
+    }}
+
+    .pin-btn.action-btn {{
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }}
+
+    .pin-feedback {{
+      height: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--danger);
+    }}
+
+    @keyframes shake {{
+      0%, 100% {{ transform: translateX(0); }}
+      20%, 60% {{ transform: translateX(-8px); }}
+      40%, 80% {{ transform: translateX(8px); }}
+    }}
+    .shake {{ animation: shake 0.4s ease-in-out; }}
+
+    /* =========================================================================
+       DESKTOP FILTER PANEL PARITY (LEFT SLIDING DRAWER)
+       ========================================================================= */
+    #filter-drawer {{
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      bottom: 84px;
+      width: 360px;
+      max-width: calc(100vw - 28px);
+      background: rgba(13, 20, 36, 0.95);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8), 0 0 25px rgba(56, 189, 248, 0.18);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+      overflow: hidden;
+    }}
+
+    #filter-drawer.collapsed {{
+      transform: translateX(-380px);
+      opacity: 0;
+      pointer-events: none;
+    }}
+
+    .drawer-header {{
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 23, 42, 0.6);
+    }}
+
+    .drawer-title {{
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }}
+    .drawer-title span.brand {{ color: var(--cyan); }}
+
+    .drawer-close-btn {{
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #94a3b8;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }}
+    .drawer-close-btn:hover {{
+      color: #fff;
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.15);
+    }}
+
+    .drawer-content {{
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
+    }}
+    .drawer-content::-webkit-scrollbar {{ width: 5px; }}
+    .drawer-content::-webkit-scrollbar-thumb {{
+      background: rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+    }}
+
+    /* KPI Grid Header - 6 cards (3x2) */
+    .kpi-grid {{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }}
+    .kpi-card {{
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 7px 8px;
+    }}
+    .kpi-val {{
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.2;
+    }}
+    .kpi-val.cyan {{ color: var(--cyan); }}
+    .kpi-val.emerald {{ color: var(--emerald); }}
+    .kpi-lbl {{
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }}
+
+    /* Filter Section */
+    .filter-sec {{
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }}
+    .filter-sec-title {{
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2e8f0;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }}
+    .filter-sec-actions {{
+      display: flex;
+      gap: 5px;
+    }}
+    .sec-action-link {{
+      font-size: 10px;
+      color: var(--cyan);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      font-weight: 600;
+    }}
+    .sec-action-link:hover {{ text-decoration: underline; }}
+
+    /* Master Infrastructure Switches */
+    .infra-switches {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }}
+    .infra-toggle {{
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }}
+    .infra-toggle.active {{
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+
+    /* Fuel Grid */
+    .fuel-matrix {{
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }}
+    .fuel-chip {{
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }}
+    .fuel-chip.active {{
+      border-color: currentColor;
+      background: rgba(30, 41, 59, 0.95);
+      color: #fff;
+    }}
+    .fuel-chip .badge {{
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.4);
+      font-weight: 700;
+    }}
+
+    /* Capacity Slider & Presets */
+    .mw-slider-box {{
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }}
+    .slider-header {{
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }}
+    .slider-header strong {{ color: var(--cyan); }}
+    .mw-range {{
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(51, 65, 85, 0.8);
+      outline: none;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }}
+    .mw-presets {{
+      display: flex;
+      gap: 5px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }}
+    .mw-preset-btn {{
+      flex: 1;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 5px;
+      padding: 3px 6px;
+      color: #94a3b8;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+    }}
+    .mw-preset-btn:hover {{ color: #fff; background: rgba(56, 189, 248, 0.15); }}
+    .mw-preset-btn.active {{
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+
+    /* Voltage Pills */
+    .volt-pills {{
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }}
+    .volt-pill {{
+      flex: 1;
+      min-width: 50px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 5px 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }}
+    .volt-pill.active {{
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+
+    /* Regional Chips */
+    .region-pills {{
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }}
+    .region-pill {{
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #94a3b8;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }}
+    .region-pill:hover {{ color: #fff; }}
+    .region-pill.active {{
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+
+    /* Search & Basemap Box */
+    .search-box-row {{
+      position: relative;
+    }}
+    .search-input-field {{
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+      padding: 7px 10px 7px 28px;
+      color: #fff;
+      font-size: 11.5px;
+      outline: none;
+      transition: all 0.2s ease;
+    }}
+    .search-input-field:focus {{
+      border-color: var(--cyan);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }}
+    .search-input-icon {{
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      color: var(--cyan);
+      pointer-events: none;
+    }}
+
+    .basemap-switcher-row {{
+      display: flex;
+      gap: 5px;
+    }}
+    .bm-btn {{
+      flex: 1;
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      padding: 5px 6px;
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }}
+    .bm-btn.active {{
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+
+    #drawer-search-results {{
+      display: none;
+      max-height: 180px;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.98);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      margin-top: 4px;
+    }}
+    .search-item {{
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }}
+    .search-item:hover {{ background: rgba(56, 189, 248, 0.2); }}
+
+    /* Float Drawer Toggle Button (When drawer is collapsed) */
+    #drawer-toggle-btn {{
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 9998;
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+      transition: all 0.2s ease;
+    }}
+    #drawer-toggle-btn:hover {{
+      background: rgba(30, 41, 59, 0.95);
+      border-color: var(--cyan);
+      transform: translateY(-1px);
+    }}
+
+    /* =========================================================================
+       BOTTOM COMMAND DOCK (PIERRE HUD)
+       ========================================================================= */
+    #pierre-floating-dock {{
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 99999;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 7px 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(56, 189, 248, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+      max-width: 96vw;
+      transition: all 0.25s ease;
+    }}
+
+    #pierre-floating-dock.minimized {{
+      padding: 6px 14px;
+      width: auto !important;
+      cursor: pointer;
+    }}
+    #pierre-floating-dock.minimized .pierre-full-dock-content {{ display: none !important; }}
+    #pierre-floating-dock.minimized .pierre-mini-badge {{ display: flex !important; }}
+
+    .pierre-mini-badge {{
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cyan);
+      cursor: pointer;
+    }}
+
+    .pierre-drag-handle {{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+      cursor: grab;
+      padding: 2px 4px;
+    }}
+    .pierre-drag-handle:active {{ cursor: grabbing; }}
+
+    .pierre-dock-brand {{
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      padding-right: 8px;
+    }}
+
+    .pierre-pills-strip {{
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }}
+    .pierre-pills-strip::-webkit-scrollbar {{ display: none; }}
+
+    .pierre-pill {{
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }}
+    .pierre-pill:hover {{
+      color: #fff;
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.4);
+    }}
+    .pierre-pill.active {{
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--cyan);
+      color: #fff;
+    }}
+    .pierre-pill-enb {{
+      border-color: rgba(245, 158, 11, 0.4) !important;
+      color: #fde047 !important;
+    }}
+
+    .pill-tag {{
+      font-size: 9px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.08);
+    }}
+
+    .pierre-export-btn {{
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(56, 189, 248, 0.15));
+      border: 1px solid var(--cyan);
+      border-radius: 7px;
+      padding: 4px 9px;
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }}
+    .pierre-export-btn:hover {{
+      background: var(--cyan);
+      color: #04101e;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    }}
+    .pierre-export-btn.saved {{
+      background: linear-gradient(135deg, #059669, #047857) !important;
+      border-color: #34d399 !important;
+    }}
+
+    .pierre-status-dot {{
+      width: 7px;
+      height: 7px;
+      background-color: var(--emerald);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--emerald);
+      animation: pierrePulse 2s infinite;
+      display: inline-block;
+    }}
+    @keyframes pierrePulse {{
+      0%, 100% {{ opacity: 1; transform: scale(1); }}
+      50% {{ opacity: 0.45; transform: scale(0.85); }}
+    }}
+  </style>
+</head>
+<body>
+
+  <!-- Full-Screen Security PIN Lock Screen -->
+  <div id="pin-overlay">
+    <div class="pin-card" id="pin-card">
+      <div class="pin-badge">
+        <span>🛡️</span>
+        <span>Restricted Grid Telemetry // D1 Access</span>
+      </div>
+      <h2>Pierre's Power Scraper</h2>
+      <p>Enter 6-digit access passkey to decrypt 24/7 Canadian and US cross-border transmission, pipeline corridors, substations, and power asset layers.</p>
+
+      <div class="pin-dots">
+        <div class="pin-dot" id="dot-0"></div>
+        <div class="pin-dot" id="dot-1"></div>
+        <div class="pin-dot" id="dot-2"></div>
+        <div class="pin-dot" id="dot-3"></div>
+        <div class="pin-dot" id="dot-4"></div>
+        <div class="pin-dot" id="dot-5"></div>
+      </div>
+
+      <div class="pin-keypad">
+        <button class="pin-btn" onclick="enterDigit('1')">1</button>
+        <button class="pin-btn" onclick="enterDigit('2')">2</button>
+        <button class="pin-btn" onclick="enterDigit('3')">3</button>
+        <button class="pin-btn" onclick="enterDigit('4')">4</button>
+        <button class="pin-btn" onclick="enterDigit('5')">5</button>
+        <button class="pin-btn" onclick="enterDigit('6')">6</button>
+        <button class="pin-btn" onclick="enterDigit('7')">7</button>
+        <button class="pin-btn" onclick="enterDigit('8')">8</button>
+        <button class="pin-btn" onclick="enterDigit('9')">9</button>
+        <button class="pin-btn action-btn" onclick="clearPin()">CLEAR</button>
+        <button class="pin-btn" onclick="enterDigit('0')">0</button>
+        <button class="pin-btn action-btn" onclick="deleteDigit()">⌫</button>
+      </div>
+
+      <div class="pin-feedback" id="pin-feedback"></div>
+    </div>
+  </div>
+
+  <!-- Interactive Map Canvas -->
+  <div id="map"></div>
+
+  <!-- Drawer Toggle Button (Visible when drawer is closed) -->
+  <button id="drawer-toggle-btn" onclick="toggleFilterDrawer(true)" title="Open Multi-Dimensional Filter Drawer">
+    <span style="color:var(--cyan);">🎛️</span>
+    <span>Grid Filters & KPIs</span>
+  </button>
+
+  <!-- Desktop-Parity Glassmorphic Left Filter Drawer -->
+  <aside id="filter-drawer">
+    <div class="drawer-header">
+      <div class="drawer-title">
+        <span>⚡</span>
+        <span class="brand">Pierre HUD</span>
+        <span style="color:#64748b;">//</span>
+        <span style="font-weight:600; color:#cbd5e1;">Filters & Telemetry</span>
+      </div>
+      <button class="drawer-close-btn" onclick="toggleFilterDrawer(false)" title="Hide Filter Drawer">✕ Close</button>
+    </div>
+
+    <div class="drawer-content">
+      <!-- 1. Real-Time Telemetry Dashboard (6 cards) -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-val cyan" id="kpi-plants">0</div>
+          <div class="kpi-lbl">Facilities</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val emerald" id="kpi-mw">0 MW</div>
+          <div class="kpi-lbl">Capacity</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="kpi-lines">0</div>
+          <div class="kpi-lbl">Active Spines</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:var(--lime);" id="kpi-subs">0</div>
+          <div class="kpi-lbl">Substations</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:var(--purple);" id="kpi-dcs">0</div>
+          <div class="kpi-lbl">Datacenters</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="kpi-enb">14</div>
+          <div class="kpi-lbl">Pipelines</div>
+        </div>
+      </div>
+
+      <!-- 2. Search & Basemap Switcher -->
+      <div class="filter-sec">
+        <div class="search-box-row">
+          <span class="search-input-icon">🔍</span>
+          <input type="text" id="drawer-search" class="search-input-field" placeholder="Search facilities, substations, lines..." oninput="handleSearch(this.value)">
+        </div>
+        <div id="drawer-search-results"></div>
+
+        <div class="basemap-switcher-row" style="margin-top:6px;">
+          <button class="bm-btn active" id="bm-dark" onclick="switchBasemap('dark')">🌑 Esri Dark Grid</button>
+          <button class="bm-btn" id="bm-sat" onclick="switchBasemap('sat')">🛰️ Satellite Hybrid</button>
+          <button class="bm-btn" id="bm-osm" onclick="switchBasemap('osm')">🗺️ OSM Topo</button>
+        </div>
+      </div>
+
+      <!-- 3. Infrastructure Layer Master Switches (6 switches) -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Infrastructure Layers</span>
+        </div>
+        <div class="infra-switches">
+          <div class="infra-toggle active" id="sw-plants" onclick="toggleMasterLayer('plants', this)">
+            <span>🏭 Power Plants</span>
+            <span style="font-size:10px;">ON</span>
+          </div>
+          <div class="infra-toggle active" id="sw-lines" onclick="toggleMasterLayer('lines', this)">
+            <span>⚡ HV Lines</span>
+            <span style="font-size:10px;">ON</span>
+          </div>
+          <div class="infra-toggle active" id="sw-substations" onclick="toggleMasterLayer('substations', this)">
+            <span>🔌 Substations</span>
+            <span style="font-size:10px;">ON</span>
+          </div>
+          <div class="infra-toggle active" id="sw-datacenters" onclick="toggleMasterLayer('datacenters', this)">
+            <span>🖥️ Datacenters</span>
+            <span style="font-size:10px;">ON</span>
+          </div>
+          <div class="infra-toggle active" id="sw-enbridge" onclick="toggleMasterLayer('enbridge', this)">
+            <span>🛢️ Pipelines</span>
+            <span style="font-size:10px;">ON</span>
+          </div>
+          <div class="infra-toggle" id="sw-live-hifld" onclick="toggleLiveHifldSwitch(this)" title="Stream North American transmission lines dynamically from ArcGIS FeatureServer down to street level">
+            <span>🌐 Live ArcGIS Grid</span>
+            <span style="font-size:10px;">OFF</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Transmission Voltage (kV) Classes -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Transmission Voltage (kV)</span>
+          <div class="filter-sec-actions">
+            <button class="sec-action-link" onclick="setAllVoltages(true)">All</button>
+            <span style="color:#475569;">•</span>
+            <button class="sec-action-link" onclick="setAllVoltages(false)">None</button>
+          </div>
+        </div>
+        <div class="volt-pills">
+          <div class="volt-pill active" onclick="toggleVoltage('735', this)" title="735kV / 765kV Bulk Spines">765/735kV</div>
+          <div class="volt-pill active" onclick="toggleVoltage('500', this)" title="500kV Major Backbones">500kV</div>
+          <div class="volt-pill active" onclick="toggleVoltage('345', this)" title="345kV / 400kV Bulk Interties">345kV</div>
+          <div class="volt-pill active" onclick="toggleVoltage('230', this)" title="230kV Regional Spines">230kV</div>
+          <div class="volt-pill active" onclick="toggleVoltage('115', this)" title="115kV - 138kV Transmission">115-138kV</div>
+          <div class="volt-pill active" onclick="toggleVoltage('hvdc', this)" title="High Voltage Direct Current Cables">⚡ HVDC</div>
+        </div>
+      </div>
+
+      <!-- 5. Fuel / Technology Matrix -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Fuel / Technology Matrix</span>
+          <div class="filter-sec-actions">
+            <button class="sec-action-link" onclick="setAllFuels(true)">All</button>
+            <span style="color:#475569;">•</span>
+            <button class="sec-action-link" onclick="setAllFuels(false)">None</button>
+          </div>
+        </div>
+        <div class="fuel-matrix">
+          <div class="fuel-chip active" style="color:var(--purple);" onclick="toggleFuel('nuclear', this)">
+            <span>⚛ Nuclear</span>
+            <span class="badge" id="badge-nuclear">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--cyan-bright);" onclick="toggleFuel('hydro', this)">
+            <span>💧 Hydro</span>
+            <span class="badge" id="badge-hydro">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--amber);" onclick="toggleFuel('gas', this)">
+            <span>🔥 Gas</span>
+            <span class="badge" id="badge-gas">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--emerald);" onclick="toggleFuel('storage', this)">
+            <span>🔋 Storage/Battery</span>
+            <span class="badge" id="badge-storage">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--teal);" onclick="toggleFuel('wind', this)">
+            <span>💨 Wind</span>
+            <span class="badge" id="badge-wind">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--yellow);" onclick="toggleFuel('solar', this)">
+            <span>☀️ Solar</span>
+            <span class="badge" id="badge-solar">0</span>
+          </div>
+          <div class="fuel-chip active" style="color:var(--text-muted);" onclick="toggleFuel('other', this)">
+            <span>⚙️ Other</span>
+            <span class="badge" id="badge-other">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Capacity (MW) Threshold Slider & Presets -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Capacity (MW) Threshold</span>
+        </div>
+        <div class="mw-slider-box">
+          <div class="slider-header">
+            <span>Minimum Capacity:</span>
+            <strong id="mw-slider-val">≥ 0 MW (All)</strong>
+          </div>
+          <input type="range" id="mw-slider" class="mw-range" min="0" max="4000" step="50" value="0" oninput="handleMWSlider(this.value)">
+          <div class="mw-presets">
+            <button class="mw-preset-btn active" onclick="setMWPreset(0, this)">All</button>
+            <button class="mw-preset-btn" onclick="setMWPreset(50, this)">≥50 MW</button>
+            <button class="mw-preset-btn" onclick="setMWPreset(250, this)">≥250 MW</button>
+            <button class="mw-preset-btn" onclick="setMWPreset(500, this)">≥500 MW</button>
+            <button class="mw-preset-btn" onclick="setMWPreset(1000, this)">≥1 GW</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. Jurisdiction / Country / Region Filter -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Jurisdiction / Country</span>
+        </div>
+        <div style="display:flex; gap:5px; margin-bottom:6px;">
+          <button class="region-pill active" id="btn-country-all" onclick="setCountryFilter('ALL')">All</button>
+          <button class="region-pill" id="btn-country-ca" onclick="setCountryFilter('Canada')">🍁 Canada Only</button>
+          <button class="region-pill" id="btn-country-us" onclick="setCountryFilter('US')">🦅 US Only</button>
+        </div>
+        <div class="filter-sec-title" style="margin-top:4px;">
+          <span style="font-size:10px; color:var(--text-muted);">Provinces & Border States</span>
+          <div class="filter-sec-actions">
+            <button class="sec-action-link" onclick="setAllRegions(true)">All</button>
+            <span style="color:#475569;">•</span>
+            <button class="sec-action-link" onclick="setAllRegions(false)">Clear</button>
+          </div>
+        </div>
+        <div class="region-pills" id="region-pills-container">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- 8. Operating Status Filter -->
+      <div class="filter-sec">
+        <div class="filter-sec-title">
+          <span>Operating Status</span>
+        </div>
+        <div style="display:flex; gap:5px;">
+          <button class="region-pill active" id="btn-status-all" onclick="setStatusFilter('ALL')">All</button>
+          <button class="region-pill" id="btn-status-op" onclick="setStatusFilter('operating')">● Operating</button>
+          <button class="region-pill" id="btn-status-plan" onclick="setStatusFilter('planned')">⚙ Planned / Construction</button>
+        </div>
+      </div>
+
+      <!-- Reset All -->
+      <button onclick="resetAllFilters()" style="width:100%; background:rgba(30,41,59,0.8); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; padding:7px 10px; font-size:11px; font-weight:700; cursor:pointer; margin-top:4px;">
+        ↺ Reset All Filters to Default
+      </button>
+    </div>
+  </aside>
+
+  <!-- Bottom Floating Command Dock (Pierre HUD) -->
+  <div id="pierre-floating-dock">
+    <div class="pierre-mini-badge" id="pierre-mini-badge" title="Click to expand Pierre HUD">
+      <div class="pierre-status-dot"></div>
+      <span>⚡ Pierre HUD [+]</span>
+    </div>
+
+    <div class="pierre-full-dock-content" style="display: flex; align-items: center; gap: 8px; width: 100%;">
+      <div class="pierre-drag-handle" id="pierre-drag-handle" title="Drag to reposition HUD">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="8" cy="6" r="2"></circle><circle cx="16" cy="6" r="2"></circle>
+          <circle cx="8" cy="12" r="2"></circle><circle cx="16" cy="12" r="2"></circle>
+          <circle cx="8" cy="18" r="2"></circle><circle cx="16" cy="18" r="2"></circle>
+        </svg>
+      </div>
+
+      <div class="pierre-dock-brand">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span>⚡ Pierre HUD</span>
+        <button class="pierre-toggle-btn" id="pierre-minimize-btn" title="Minimize to tiny badge" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; border-radius:4px; padding:2px 5px; cursor:pointer;">[–]</button>
+      </div>
+
+      <div class="pierre-pills-strip" id="pierre-pills-strip">
+        <button class="pierre-pill pierre-pill-enb" onclick="navigateCorridor(this, 'enb')" title="Enbridge Core Network (Dawn/Line 5/Line 9/Mainline)">
+          <span>🛢️ ENB Core</span>
+          <span class="pill-tag" style="background: rgba(0,0,0,0.4); color: #fde047;">Dawn/L5/L9</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 'qc_ny')" title="Quebec ➔ NY / NE (CHPE 400kV HVDC)">
+          <span>QC ➔ NY</span>
+          <span class="pill-tag">CHPE</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 'on_nyiso')" title="Ontario ➔ NYISO / MISO (Nuclear & 500kV)">
+          <span>ON ➔ NYISO</span>
+          <span class="pill-tag">Nuclear</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 'midwest')" title="Upper Midwest ➔ MISO (Great Northern Line)">
+          <span>Midwest</span>
+          <span class="pill-tag">MISO</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 'west')" title="Western Intertie (AB/BC ➔ PNW)">
+          <span>West Intertie</span>
+          <span class="pill-tag">AB/BC</span>
+        </button>
+        <button class="pierre-pill" onclick="navigateCorridor(this, 'atlantic')" title="Atlantic Hub (Maritime Link & Labrador Island)">
+          <span>Atlantic</span>
+          <span class="pill-tag">Maritime</span>
+        </button>
+        <button class="pierre-pill active" onclick="navigateCorridor(this, 'macro')" title="Full Cross-Border Macro CAN-US">
+          <span>Macro</span>
+          <span class="pill-tag">CAN-US</span>
+        </button>
+      </div>
+
+      <button id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local JSON file">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>📥 Export</span>
+      </button>
+
+      <button onclick="lockHUD()" title="Lock Screen (Requires PIN 521521)" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; border-radius:6px; padding:4px 7px; font-size:11px; cursor:pointer;">
+        🔒 Lock
+      </button>
+
+      <div style="display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--emerald); font-weight: 700; padding: 2px 4px;">
+        <div class="pierre-status-dot"></div>
+        <span>LIVE</span>
+      </div>
+    </div>
+  </div>
+
+  {mapping_scripts}
+
+  <script>
+    // =========================================================================
+    // INGESTED DATASETS
+    // =========================================================================
+    const PLANTS_DATA = {plants_json};
+    const LINES_DATA = {lines_json};
+    const SUBSTATIONS_DATA = {substations_json};
+    const DATACENTERS_DATA = {datacenters_json};
+    const ENBRIDGE_DATA = {enbridge_json};
+    const REQUIRED_PIN = "{PIN_PASSKEY}";
+
+    // =========================================================================
+    // SECURITY PIN LOCK
+    // =========================================================================
+    let enteredPin = "";
+    const overlay = document.getElementById('pin-overlay');
+    const feedback = document.getElementById('pin-feedback');
+    const pinCard = document.getElementById('pin-card');
+
+    function updateDots() {{
+      for (let i = 0; i < 6; i++) {{
+        const dot = document.getElementById(`dot-${{i}}`);
+        if (i < enteredPin.length) dot.classList.add('filled');
+        else dot.classList.remove('filled', 'error');
+      }}
+    }}
+
+    function enterDigit(d) {{
+      if (enteredPin.length >= 6) return;
+      enteredPin += d;
+      updateDots();
+      feedback.textContent = "";
+      if (enteredPin.length === 6) verifyPin();
+    }}
+
+    function deleteDigit() {{
+      if (enteredPin.length > 0) {{
+        enteredPin = enteredPin.slice(0, -1);
+        updateDots();
+        feedback.textContent = "";
+      }}
+    }}
+
+    function clearPin() {{
+      enteredPin = "";
+      updateDots();
+      feedback.textContent = "";
+    }}
+
+    function verifyPin() {{
+      if (enteredPin === REQUIRED_PIN) {{
+        feedback.style.color = "var(--emerald)";
+        feedback.textContent = "✓ ACCESS GRANTED • DECRYPTING TELEMETRY...";
+        sessionStorage.setItem('pierre_auth_pin', REQUIRED_PIN);
+        setTimeout(() => {{
+          overlay.classList.add('unlocked');
+          initMap();
+        }}, 400);
+      }} else {{
+        pinCard.classList.add('shake');
+        for (let i = 0; i < 6; i++) document.getElementById(`dot-${{i}}`).classList.add('error');
+        feedback.style.color = "var(--danger)";
+        feedback.textContent = "ACCESS DENIED — INVALID PIN";
+        setTimeout(() => {{
+          pinCard.classList.remove('shake');
+          clearPin();
+        }}, 800);
+      }}
+    }}
+
+    function lockHUD() {{
+      sessionStorage.removeItem('pierre_auth_pin');
+      clearPin();
+      overlay.classList.remove('unlocked');
+    }}
+
+    window.addEventListener('keydown', (e) => {{
+      if (overlay.classList.contains('unlocked')) return;
+      if (e.key >= '0' && e.key <= '9') enterDigit(e.key);
+      else if (e.key === 'Backspace') deleteDigit();
+      else if (e.key === 'Escape') clearPin();
+    }});
+
+    if (sessionStorage.getItem('pierre_auth_pin') === REQUIRED_PIN) {{
+      overlay.classList.add('unlocked');
+      window.addEventListener('DOMContentLoaded', initMap);
+    }}
+
+    // =========================================================================
+    // MAP & FILTER STATE
+    // =========================================================================
+    let map = null;
+    let basemapGroups = {{}};
+    let activeBasemap = 'dark';
+    let liveHifldLayer = null;
+
+    let layers = {{
+      plants: null,
+      lines: null,
+      substations: null,
+      datacenters: null,
+      enbridgeLines: null,
+      enbridgeHubs: null
+    }};
+
+    // Master Filters State
+    const filterState = {{
+      master: {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false }},
+      fuels: {{ nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true }},
+      minMW: 0,
+      voltages: {{ '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true }},
+      country: 'ALL',
+      status: 'ALL',
+      regions: new Set()
+    }};
+
+    const CORRIDOR_PRESETS = {{
+      enb: {{ lat: 46.5, lng: -85.0, zoom: 5.5 }},
+      qc_ny: {{ lat: 44.8, lng: -74.2, zoom: 7.0 }},
+      on_nyiso: {{ lat: 43.8, lng: -78.8, zoom: 7.0 }},
+      midwest: {{ lat: 47.2, lng: -88.5, zoom: 6.2 }},
+      west: {{ lat: 50.8, lng: -114.5, zoom: 6.5 }},
+      atlantic: {{ lat: 45.2, lng: -66.5, zoom: 6.8 }},
+      macro: {{ lat: 49.5, lng: -96.0, zoom: 4.2 }}
+    }};
+
+    function getFuelColor(fuel) {{
+      const f = (fuel || '').toLowerCase();
+      if (f.includes('nuclear')) return '#a855f7';
+      if (f.includes('hydro')) return '#06b6d4';
+      if (f.includes('gas') || f.includes('thermal') || f.includes('oil')) return '#f97316';
+      if (f.includes('storage') || f.includes('battery')) return '#10b981';
+      if (f.includes('solar')) return '#eab308';
+      if (f.includes('wind')) return '#14b8a6';
+      return '#94a3b8';
+    }}
+
+    function initMap() {{
+      if (map) return;
+
+      map = L.map('map', {{
+        center: [49.5, -96.0],
+        zoom: 4.2,
+        minZoom: 3,
+        maxZoom: 18,
+        zoomControl: false
+      }});
+
+      L.control.zoom({{ position: 'topright' }}).addTo(map);
+
+      // Basemaps (Keyless Production Standards)
+      basemapGroups['dark'] = L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+          maxZoom: 16, attribution: 'Esri, HERE, Garmin, © OpenStreetMap'
+        }}),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+          maxZoom: 16, pane: 'overlayPane'
+        }})
+      ]);
+
+      basemapGroups['sat'] = L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+          maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics'
+        }}),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+          maxZoom: 19, pane: 'overlayPane'
+        }})
+      ]);
+
+      basemapGroups['osm'] = L.layerGroup([
+        L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+          maxZoom: 19, attribution: '© OpenStreetMap contributors'
+        }})
+      ]);
+
+      basemapGroups['dark'].addTo(map);
+
+      // Initialize Layer Groups
+      layers.plants = L.layerGroup().addTo(map);
+      layers.lines = L.layerGroup().addTo(map);
+      layers.substations = L.layerGroup().addTo(map);
+      layers.datacenters = L.layerGroup().addTo(map);
+      layers.enbridgeLines = L.layerGroup().addTo(map);
+      layers.enbridgeHubs = L.layerGroup().addTo(map);
+
+      initRegionFilters();
+      updateBadgeCounts();
+      renderAllLayers();
+    }}
+
+    function switchBasemap(bmKey) {{
+      if (activeBasemap === bmKey) return;
+      map.removeLayer(basemapGroups[activeBasemap]);
+      basemapGroups[bmKey].addTo(map);
+      activeBasemap = bmKey;
+
+      document.querySelectorAll('.bm-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById(`bm-${{bmKey}}`);
+      if (activeBtn) activeBtn.classList.add('active');
+    }}
+
+    function toggleFilterDrawer(open) {{
+      const drawer = document.getElementById('filter-drawer');
+      const toggleBtn = document.getElementById('drawer-toggle-btn');
+      if (open) {{
+        drawer.classList.remove('collapsed');
+        toggleBtn.style.display = 'none';
+      }} else {{
+        drawer.classList.add('collapsed');
+        toggleBtn.style.display = 'flex';
+      }}
+    }}
+
+    // =========================================================================
+    // POPULATE REGIONAL FILTERS & BADGE COUNTS
+    // =========================================================================
+    function initRegionFilters() {{
+      const container = document.getElementById('region-pills-container');
+      const regionsSet = new Set();
+      if (PLANTS_DATA && PLANTS_DATA.features) {{
+        for (const f of PLANTS_DATA.features) {{
+          const st = f.properties?.state;
+          if (st) regionsSet.add(st);
+        }}
+      }}
+
+      // Standard sorted priority list
+      const priority = ['QC', 'ON', 'AB', 'BC', 'MB', 'SK', 'NB', 'NS', 'NL', 'NY', 'MI', 'MN', 'VT', 'ME', 'ID', 'WA', 'OR', 'TX', 'VA', 'OH', 'IA', 'CA', 'AZ'];
+      const sorted = Array.from(regionsSet).sort((a, b) => {{
+        const ia = priority.indexOf(a);
+        const ib = priority.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b);
+      }});
+
+      filterState.regions = new Set(sorted);
+
+      container.innerHTML = sorted.map(r => `
+        <button class="region-pill active" id="reg-${{r}}" onclick="toggleRegion('${{r}}', this)">${{r}}</button>
+      `).join('');
+    }}
+
+    function updateBadgeCounts() {{
+      const counts = {{ nuclear: 0, hydro: 0, gas: 0, storage: 0, wind: 0, solar: 0, other: 0 }};
+      if (PLANTS_DATA && PLANTS_DATA.features) {{
+        for (const f of PLANTS_DATA.features) {{
+          const fuel = f.properties?.fuel || 'other';
+          if (counts[fuel] !== undefined) counts[fuel]++;
+          else counts.other++;
+        }}
+      }}
+      for (const [fuel, c] of Object.entries(counts)) {{
+        const b = document.getElementById(`badge-${{fuel}}`);
+        if (b) b.textContent = c.toLocaleString();
+      }}
+    }}
+
+    // =========================================================================
+    // LAYER RENDERING WITH REACTIVE TELEMETRY KPIS
+    // =========================================================================
+    function renderAllLayers() {{
+      renderPlants();
+      renderTransmissionLines();
+      renderSubstations();
+      renderDatacenters();
+      renderEnbridge();
+      updateDynamicKPIs();
+    }}
+
+    function renderPlants() {{
+      layers.plants.clearLayers();
+      if (!filterState.master.plants || !PLANTS_DATA || !PLANTS_DATA.features) return;
+
+      const filtered = PLANTS_DATA.features.filter(f => {{
+        const p = f.properties || {{}};
+        if (!filterState.fuels[p.fuel]) return false;
+        if ((p.capacity_mw || 0) < filterState.minMW) return false;
+        if (filterState.country !== 'ALL' && p.country !== filterState.country) return false;
+        if (filterState.status !== 'ALL' && p.status !== filterState.status) return false;
+        if (!filterState.regions.has(p.state)) return false;
+        return true;
+      }});
+
+      L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
+        pointToLayer: function(f, latlng) {{
+          const p = f.properties || {{}};
+          const mw = p.capacity_mw || 0;
+          const color = getFuelColor(p.fuel);
+          const radius = Math.max(3.5, Math.min(16, Math.sqrt(mw) * 0.45));
+
+          const marker = L.circleMarker(latlng, {{
+            radius: radius,
+            fillColor: color,
+            color: '#ffffff',
+            weight: 1,
+            opacity: 0.85,
+            fillOpacity: 0.75
+          }});
+          f.markerRef = marker;
+          return marker;
+        }},
+        onEachFeature: function(f, layer) {{
+          const p = f.properties || {{}};
+          const color = getFuelColor(p.fuel);
+          layer.bindPopup(`
+            <div style="font-family: inherit;">
+              <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                <span style="font-size:14px;">⚡</span>
+                <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+              </div>
+              <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                <span style="color:#94a3b8;">Fuel Tech:</span>
+                <span style="color:${{color}}; font-weight:700; text-transform:uppercase;">${{p.fuel}}</span>
+                <span style="color:#94a3b8;">Capacity:</span>
+                <span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}}</span>
+                <span style="color:#94a3b8;">Operator:</span>
+                <span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Independent'}}</span>
+                <span style="color:#94a3b8;">Jurisdiction:</span>
+                <span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
+                <span style="color:#94a3b8;">Status:</span>
+                <span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
+              </div>
+            </div>
+          `);
+        }}
+      }}).addTo(layers.plants);
+    }}
+
+    function renderTransmissionLines() {{
+      layers.lines.clearLayers();
+      if (!filterState.master.lines || !LINES_DATA || !LINES_DATA.features) return;
+
+      const filtered = LINES_DATA.features.filter(f => {{
+        const p = f.properties || {{}};
+        if (p.is_hvdc) {{
+          if (!filterState.voltages.hvdc) return false;
+        }} else {{
+          let vc = String(p.volt_class || '230');
+          if (vc === '765') vc = '735';
+          if (vc === '400') vc = '345';
+          if (vc === '138') vc = '115';
+          if (!filterState.voltages[vc]) return false;
+        }}
+        return true;
+      }});
+
+      L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
+        style: function(f) {{
+          const p = f.properties || {{}};
+          const kv = parseInt(p.voltage_kv || 0);
+          let stroke = '#38bdf8';
+          let weight = 3.5;
+
+          if (p.is_hvdc) {{
+            stroke = '#38bdf8';
+            weight = 4.0;
+          }} else if (kv >= 700) {{
+            stroke = '#f472b6'; weight = 5.0; // 735kV / 765kV (Pink / Magenta)
+          }} else if (kv >= 500) {{
+            stroke = '#f97316'; weight = 4.5; // 500kV (Red-Orange)
+          }} else if (kv >= 345) {{
+            stroke = '#f59e0b'; weight = 4.0; // 345-400kV (Amber)
+          }} else if (kv >= 200) {{
+            stroke = '#84cc16'; weight = 3.5; // 200-260kV (Yellow-Green)
+          }} else {{
+            stroke = '#06b6d4'; weight = 2.8; // 115-138kV (Cyan)
+          }}
+
+          return {{
+            color: stroke,
+            weight: weight,
+            opacity: 0.95,
+            dashArray: p.is_hvdc ? '8, 6' : null,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }};
+        }},
+        onEachFeature: function(f, layer) {{
+          const p = f.properties || {{}};
+          layer.bindPopup(`
+            <div style="font-family: inherit;">
+              <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                <span style="font-size:14px;">⚡</span>
+                <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+              </div>
+              <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                <span style="color:#94a3b8;">Voltage:</span><span style="color:#38bdf8; font-weight:700;">${{p.voltage_kv}} kV</span>
+                <span style="color:#94a3b8;">Type:</span><span style="color:#f1f5f9; font-weight:600;">${{p.type || 'Bulk Transmission'}}</span>
+                ${{p.capacity_mw ? `<span style="color:#94a3b8;">Capacity:</span><span style="color:#10b981; font-weight:700;">${{p.capacity_mw.toLocaleString()}} MW</span>` : ''}}
+                <span style="color:#94a3b8;">Operator:</span><span style="color:#cbd5e1;">${{p.operator || 'Regional ISO'}}</span>
+                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
+              </div>
+              ${{p.description ? `<p style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">${{p.description}}</p>` : ''}}
+            </div>
+          `);
+        }}
+      }}).addTo(layers.lines);
+    }}
+
+    function renderSubstations() {{
+      layers.substations.clearLayers();
+      if (!filterState.master.substations || !SUBSTATIONS_DATA || !SUBSTATIONS_DATA.features) return;
+
+      const filtered = SUBSTATIONS_DATA.features.filter(f => {{
+        const p = f.properties || {{}};
+        let vc = String(p.volt_class || '230');
+        if (vc === '765') vc = '735';
+        if (vc === '400') vc = '345';
+        if (vc === '138') vc = '115';
+        if (filterState.voltages[vc] === false) return false;
+        if (filterState.country !== 'ALL' && p.country && p.country !== filterState.country) return false;
+        return true;
+      }});
+
+      L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
+        pointToLayer: function(f, latlng) {{
+          const p = f.properties || {{}};
+          const kv = parseInt(p.voltage_kv || 230);
+          let col = '#84cc16';
+          if (kv >= 700) col = '#f472b6';
+          else if (kv >= 500) col = '#f97316';
+          else if (kv >= 345) col = '#f59e0b';
+          else if (kv >= 200) col = '#84cc16';
+          else col = '#06b6d4';
+
+          const icon = L.divIcon({{
+            className: 'custom-sub-icon',
+            html: `<div class="sub-diamond-shape" style="background:${{col}}; box-shadow:0 0 8px ${{col}};" title="${{p.name}} (${{p.voltage_kv}} kV)"></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          }});
+
+          return L.marker(latlng, {{ icon: icon }});
+        }},
+        onEachFeature: function(f, layer) {{
+          const p = f.properties || {{}};
+          layer.bindPopup(`
+            <div style="font-family: inherit;">
+              <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                <span style="font-size:14px;">🔌</span>
+                <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+              </div>
+              <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                <span style="color:#94a3b8;">Voltage Class:</span><span style="color:#38bdf8; font-weight:700;">${{p.voltage_kv}} kV</span>
+                <span style="color:#94a3b8;">Operator:</span><span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Regional Transmission'}}</span>
+                <span style="color:#94a3b8;">Facility Type:</span><span style="color:#cbd5e1;">${{p.type || 'Bulk Substation'}}</span>
+                <span style="color:#94a3b8;">Circuits / Bus:</span><span style="color:#cbd5e1;">${{p.circuits || 'Bulk Intertie'}}</span>
+                <span style="color:#94a3b8;">Jurisdiction:</span><span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
+                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operational'}}</span>
+              </div>
+            </div>
+          `);
+        }}
+      }}).addTo(layers.substations);
+    }}
+
+    function renderDatacenters() {{
+      layers.datacenters.clearLayers();
+      if (!filterState.master.datacenters || !DATACENTERS_DATA || !DATACENTERS_DATA.features) return;
+
+      const filtered = DATACENTERS_DATA.features.filter(f => {{
+        const p = f.properties || {{}};
+        if (filterState.country !== 'ALL' && p.country && p.country !== filterState.country) return false;
+        return true;
+      }});
+
+      L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
+        pointToLayer: function(f, latlng) {{
+          const p = f.properties || {{}};
+          const mw = p.capacity_mw || 0;
+          const icon = L.divIcon({{
+            className: 'custom-dc-icon',
+            html: `<div class="dc-node-box" title="${{p.name}} (${{mw}} MW)">🖥️</div>`,
+            iconSize: [22, 22],
+            iconAnchor: [11, 11]
+          }});
+          return L.marker(latlng, {{ icon: icon }});
+        }},
+        onEachFeature: function(f, layer) {{
+          const p = f.properties || {{}};
+          layer.bindPopup(`
+            <div style="font-family: inherit;">
+              <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                <span style="font-size:14px;">🖥️</span>
+                <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+              </div>
+              <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                <span style="color:#94a3b8;">Operator:</span><span style="color:#c084fc; font-weight:700;">${{p.operator}}</span>
+                <span style="color:#94a3b8;">Power Demand:</span><span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw + ' MW' : 'High Density / Hyperscale'}}</span>
+                <span style="color:#94a3b8;">Metro Hub:</span><span style="color:#f1f5f9;">${{p.metro || p.state}}</span>
+                <span style="color:#94a3b8;">Type:</span><span style="color:#cbd5e1;">${{p.type || 'Cloud & AI Data Center'}}</span>
+                <span style="color:#94a3b8;">Jurisdiction:</span><span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'US'}}</span>
+                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operational'}}</span>
+              </div>
+            </div>
+          `);
+        }}
+      }}).addTo(layers.datacenters);
+    }}
+
+    function renderEnbridge() {{
+      layers.enbridgeLines.clearLayers();
+      layers.enbridgeHubs.clearLayers();
+      if (!ENBRIDGE_DATA || !ENBRIDGE_DATA.features) return;
+
+      if (filterState.master.enbridge) {{
+        const lines = ENBRIDGE_DATA.features.filter(f => f.geometry.type !== 'Point');
+        L.geoJSON({{ type: 'FeatureCollection', features: lines }}, {{
+          style: function(f) {{
+            const p = f.properties || {{}};
+            return {{
+              color: p.stroke || '#f59e0b',
+              weight: p.stroke_width || 4.0,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }};
+          }},
+          onEachFeature: function(f, layer) {{
+            const p = f.properties || {{}};
+            layer.bindPopup(`
+              <div style="font-family: inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span style="font-size:14px;">🛢️</span>
+                  <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">System:</span><span style="color:#f1f5f9; font-weight:600;">${{p.system || 'Enbridge Core'}}</span>
+                  <span style="color:#94a3b8;">Type:</span><span style="color:#fde047; font-weight:600;">${{p.type || p.commodity || 'Pipeline'}}</span>
+                  <span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${{p.capacity || 'Strategic Flow'}}</span>
+                  <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● Operational</span>
+                </div>
+                ${{p.description ? `<p style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">${{p.description}}</p>` : ''}}
+              </div>
+            `);
+          }}
+        }}).addTo(layers.enbridgeLines);
+
+        const hubs = ENBRIDGE_DATA.features.filter(f => f.geometry.type === 'Point');
+        L.geoJSON({{ type: 'FeatureCollection', features: hubs }}, {{
+          pointToLayer: function(f, latlng) {{
+            const p = f.properties || {{}};
+            return L.circleMarker(latlng, {{
+              radius: p.marker_size === 'large' ? 8 : 6,
+              fillColor: p.marker_color || '#eab308',
+              color: '#ffffff',
+              weight: 2,
+              opacity: 1,
+              fillOpacity: 0.85
+            }});
+          }},
+          onEachFeature: function(f, layer) {{
+            const p = f.properties || {{}};
+            layer.bindPopup(`
+              <div style="font-family: inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span style="font-size:14px;">🏢</span>
+                  <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">Facility:</span><span style="color:#f1f5f9; font-weight:600;">${{p.facility || 'Strategic Terminal'}}</span>
+                  <span style="color:#94a3b8;">Type:</span><span style="color:#fde047; font-weight:600;">${{p.type}}</span>
+                  ${{p.capacity ? `<span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${{p.capacity}}</span>` : ''}}
+                  <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● Operational</span>
+                </div>
+              </div>
+            `);
+          }}
+        }}).addTo(layers.enbridgeHubs);
+      }}
+    }}
+
+    function toggleLiveHifldSwitch(el) {{
+      filterState.master.liveHifld = !filterState.master.liveHifld;
+      el.classList.toggle('active', filterState.master.liveHifld);
+      el.querySelector('span:last-child').textContent = filterState.master.liveHifld ? 'ON' : 'OFF';
+      toggleLiveHifld(filterState.master.liveHifld);
+    }}
+
+    function toggleLiveHifld(active) {{
+      if (!map) return;
+      if (active) {{
+        if (!liveHifldLayer) {{
+          if (typeof L.esri !== 'undefined' && L.esri.featureLayer) {{
+            liveHifldLayer = L.esri.featureLayer({{
+              url: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0',
+              minZoom: 8,
+              style: function(f) {{
+                const kv = parseInt(f.properties?.VOLTAGE || 0);
+                let stroke = '#38bdf8';
+                let weight = 2.5;
+                if (kv >= 700) {{ stroke = '#f472b6'; weight = 4.0; }}
+                else if (kv >= 500) {{ stroke = '#f97316'; weight = 3.5; }}
+                else if (kv >= 345) {{ stroke = '#f59e0b'; weight = 3.0; }}
+                else if (kv >= 200) {{ stroke = '#84cc16'; weight = 2.5; }}
+                else {{ stroke = '#06b6d4'; weight = 2.0; }}
+                return {{ color: stroke, weight: weight, opacity: 0.85 }};
+              }}
+            }});
+            liveHifldLayer.bindPopup(function(layer) {{
+              const p = layer.feature.properties || {{}};
+              return `
+                <div style="font-family: inherit;">
+                  <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                    <span style="font-size:14px;">⚡</span>
+                    <strong style="font-size:13px; color:#fff;">${{p.OWNER || 'Transmission Operator'}}: ${{p.SUB_1 || 'Bus 1'}} ➔ ${{p.SUB_2 || 'Bus 2'}}</strong>
+                  </div>
+                  <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                    <span style="color:#94a3b8;">Voltage:</span><span style="color:#38bdf8; font-weight:700;">${{p.VOLTAGE || 'N/A'}} kV</span>
+                    <span style="color:#94a3b8;">Type:</span><span style="color:#f1f5f9;">${{p.TYPE || 'AC Transmission'}}</span>
+                    <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${{p.STATUS || 'In Service'}}</span>
+                    <span style="color:#94a3b8;">Source:</span><span style="color:#a855f7;">HIFLD Live FeatureServer</span>
+                  </div>
+                </div>
+              `;
+            }});
+          }}
+        }}
+        if (liveHifldLayer && !map.hasLayer(liveHifldLayer)) {{
+          liveHifldLayer.addTo(map);
+        }}
+      }} else {{
+        if (liveHifldLayer && map.hasLayer(liveHifldLayer)) {{
+          map.removeLayer(liveHifldLayer);
+        }}
+      }}
+    }}
+
+    function updateDynamicKPIs() {{
+      let visiblePlants = 0;
+      let totalMW = 0;
+
+      if (filterState.master.plants && PLANTS_DATA && PLANTS_DATA.features) {{
+        for (const f of PLANTS_DATA.features) {{
+          const p = f.properties || {{}};
+          if (!filterState.fuels[p.fuel]) continue;
+          if ((p.capacity_mw || 0) < filterState.minMW) continue;
+          if (filterState.country !== 'ALL' && p.country !== filterState.country) continue;
+          if (filterState.status !== 'ALL' && p.status !== filterState.status) continue;
+          if (!filterState.regions.has(p.state)) continue;
+
+          visiblePlants++;
+          totalMW += (p.capacity_mw || 0);
+        }}
+      }}
+
+      document.getElementById('kpi-plants').textContent = visiblePlants.toLocaleString();
+      if (totalMW >= 1000) {{
+        document.getElementById('kpi-mw').textContent = `${{(totalMW / 1000).toFixed(1)}} GW`;
+      }} else {{
+        document.getElementById('kpi-mw').textContent = `${{Math.round(totalMW).toLocaleString()}} MW`;
+      }}
+
+      let activeLines = 0;
+      if (filterState.master.lines && LINES_DATA && LINES_DATA.features) {{
+        activeLines = LINES_DATA.features.filter(f => {{
+          const p = f.properties || {{}};
+          if (p.is_hvdc) return !!filterState.voltages.hvdc;
+          let vc = String(p.volt_class || '230');
+          if (vc === '765') vc = '735';
+          if (vc === '400') vc = '345';
+          if (vc === '138') vc = '115';
+          return !!filterState.voltages[vc];
+        }}).length;
+      }}
+      document.getElementById('kpi-lines').textContent = `${{activeLines}}`;
+
+      let activeSubs = 0;
+      if (filterState.master.substations && SUBSTATIONS_DATA && SUBSTATIONS_DATA.features) {{
+        activeSubs = SUBSTATIONS_DATA.features.filter(f => {{
+          const p = f.properties || {{}};
+          let vc = String(p.volt_class || '230');
+          if (vc === '765') vc = '735';
+          if (vc === '400') vc = '345';
+          if (vc === '138') vc = '115';
+          if (filterState.voltages[vc] === false) return false;
+          if (filterState.country !== 'ALL' && p.country && p.country !== filterState.country) return false;
+          return true;
+        }}).length;
+      }}
+      document.getElementById('kpi-subs').textContent = `${{activeSubs}}`;
+
+      let activeDcs = 0;
+      if (filterState.master.datacenters && DATACENTERS_DATA && DATACENTERS_DATA.features) {{
+        activeDcs = DATACENTERS_DATA.features.filter(f => {{
+          const p = f.properties || {{}};
+          if (filterState.country !== 'ALL' && p.country && p.country !== filterState.country) return false;
+          return true;
+        }}).length;
+      }}
+      document.getElementById('kpi-dcs').textContent = `${{activeDcs}}`;
+
+      let activeEnb = 0;
+      if (ENBRIDGE_DATA && ENBRIDGE_DATA.features) {{
+        if (filterState.master.enbridge) activeEnb = ENBRIDGE_DATA.features.length;
+      }}
+      document.getElementById('kpi-enb').textContent = `${{activeEnb}}`;
+    }}
+
+    // =========================================================================
+    // FILTER CONTROLLER ACTIONS
+    // =========================================================================
+    function toggleMasterLayer(layerKey, el) {{
+      filterState.master[layerKey] = !filterState.master[layerKey];
+      el.classList.toggle('active', filterState.master[layerKey]);
+      el.querySelector('span:last-child').textContent = filterState.master[layerKey] ? 'ON' : 'OFF';
+      renderAllLayers();
+    }}
+
+    function toggleFuel(fuelKey, el) {{
+      filterState.fuels[fuelKey] = !filterState.fuels[fuelKey];
+      el.classList.toggle('active', filterState.fuels[fuelKey]);
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function setAllFuels(enable) {{
+      for (const k of Object.keys(filterState.fuels)) {{
+        filterState.fuels[k] = enable;
+      }}
+      document.querySelectorAll('.fuel-chip').forEach(c => c.classList.toggle('active', enable));
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function handleMWSlider(val) {{
+      filterState.minMW = parseInt(val, 10);
+      document.getElementById('mw-slider-val').textContent = val == 0 ? '≥ 0 MW (All)' : `≥ ${{parseInt(val).toLocaleString()}} MW`;
+      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function setMWPreset(val, btn) {{
+      filterState.minMW = val;
+      document.getElementById('mw-slider').value = val;
+      document.getElementById('mw-slider-val').textContent = val == 0 ? '≥ 0 MW (All)' : `≥ ${{val.toLocaleString()}} MW`;
+      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function toggleVoltage(voltClass, el) {{
+      filterState.voltages[voltClass] = !filterState.voltages[voltClass];
+      el.classList.toggle('active', filterState.voltages[voltClass]);
+      renderTransmissionLines();
+      renderSubstations();
+      updateDynamicKPIs();
+    }}
+
+    function setAllVoltages(enable) {{
+      for (const k of Object.keys(filterState.voltages)) {{
+        filterState.voltages[k] = enable;
+      }}
+      document.querySelectorAll('.volt-pill').forEach(el => el.classList.toggle('active', enable));
+      renderTransmissionLines();
+      renderSubstations();
+      updateDynamicKPIs();
+    }}
+
+    function setCountryFilter(country) {{
+      filterState.country = country;
+      document.getElementById('btn-country-all').classList.toggle('active', country === 'ALL');
+      document.getElementById('btn-country-ca').classList.toggle('active', country === 'Canada');
+      document.getElementById('btn-country-us').classList.toggle('active', country === 'US');
+      renderPlants();
+      renderSubstations();
+      renderDatacenters();
+      updateDynamicKPIs();
+    }}
+
+    function setStatusFilter(status) {{
+      filterState.status = status;
+      document.getElementById('btn-status-all').classList.toggle('active', status === 'ALL');
+      document.getElementById('btn-status-op').classList.toggle('active', status === 'operating');
+      document.getElementById('btn-status-plan').classList.toggle('active', status === 'planned');
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function toggleRegion(regionCode, el) {{
+      if (filterState.regions.has(regionCode)) {{
+        filterState.regions.delete(regionCode);
+        el.classList.remove('active');
+      }} else {{
+        filterState.regions.add(regionCode);
+        el.classList.add('active');
+      }}
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function setAllRegions(enable) {{
+      document.querySelectorAll('.region-pill').forEach(p => {{
+        const r = p.textContent.trim();
+        if (enable) {{
+          filterState.regions.add(r);
+          p.classList.add('active');
+        }} else {{
+          filterState.regions.delete(r);
+          p.classList.remove('active');
+        }}
+      }});
+      renderPlants();
+      updateDynamicKPIs();
+    }}
+
+    function resetAllFilters() {{
+      filterState.master = {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false }};
+      filterState.fuels = {{ nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true }};
+      filterState.minMW = 0;
+      filterState.voltages = {{ '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true }};
+      filterState.country = 'ALL';
+      filterState.status = 'ALL';
+
+      document.querySelectorAll('.infra-toggle').forEach(el => {{
+        if (el.id === 'sw-live-hifld') {{
+          el.classList.remove('active');
+          el.querySelector('span:last-child').textContent = 'OFF';
+          toggleLiveHifld(false);
+        }} else {{
+          el.classList.add('active');
+          el.querySelector('span:last-child').textContent = 'ON';
+        }}
+      }});
+      document.querySelectorAll('.fuel-chip').forEach(el => el.classList.add('active'));
+      document.getElementById('mw-slider').value = 0;
+      document.getElementById('mw-slider-val').textContent = '≥ 0 MW (All)';
+      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
+      document.querySelector('.mw-preset-btn:first-child').classList.add('active');
+      document.querySelectorAll('.volt-pill').forEach(el => el.classList.add('active'));
+      setCountryFilter('ALL');
+      setStatusFilter('ALL');
+      setAllRegions(true);
+      renderAllLayers();
+    }}
+
+    // =========================================================================
+    // SEARCH ENGINE (Plants, Substations, Datacenters, Lines, Pipelines)
+    // =========================================================================
+    function handleSearch(query) {{
+      const panel = document.getElementById('drawer-search-results');
+      const q = query.trim().toLowerCase();
+      if (!q || q.length < 2) {{
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+      }}
+
+      const matches = [];
+
+      // 1. Search Plants
+      if (PLANTS_DATA && PLANTS_DATA.features) {{
+        for (const f of PLANTS_DATA.features) {{
+          const p = f.properties || {{}};
+          const name = (p.name || '').toLowerCase();
+          const op = (p.operator || '').toLowerCase();
+          if (name.includes(q) || op.includes(q)) {{
+            matches.push({{
+              name: p.name,
+              detail: `${{p.capacity_mw ? p.capacity_mw + ' MW' : ''}} • ${{p.fuel}} • ${{p.operator || p.state}}`,
+              latlng: [f.geometry.coordinates[1], f.geometry.coordinates[0]]
+            }});
+            if (matches.length >= 7) break;
+          }}
+        }}
+      }}
+
+      // 2. Search Substations
+      if (matches.length < 7 && SUBSTATIONS_DATA && SUBSTATIONS_DATA.features) {{
+        for (const f of SUBSTATIONS_DATA.features) {{
+          const p = f.properties || {{}};
+          if ((p.name || '').toLowerCase().includes(q) || (p.operator || '').toLowerCase().includes(q)) {{
+            matches.push({{
+              name: p.name,
+              detail: `🔌 Substation • ${{p.voltage_kv}} kV • ${{p.operator || p.state}}`,
+              latlng: [f.geometry.coordinates[1], f.geometry.coordinates[0]]
+            }});
+            if (matches.length >= 7) break;
+          }}
+        }}
+      }}
+
+      // 3. Search Datacenters
+      if (matches.length < 7 && DATACENTERS_DATA && DATACENTERS_DATA.features) {{
+        for (const f of DATACENTERS_DATA.features) {{
+          const p = f.properties || {{}};
+          if ((p.name || '').toLowerCase().includes(q) || (p.operator || '').toLowerCase().includes(q)) {{
+            matches.push({{
+              name: p.name,
+              detail: `🖥️ Datacenter • ${{p.operator}} • ${{p.capacity_mw}} MW`,
+              latlng: [f.geometry.coordinates[1], f.geometry.coordinates[0]]
+            }});
+            if (matches.length >= 7) break;
+          }}
+        }}
+      }}
+
+      // 4. Search Enbridge
+      if (matches.length < 7 && ENBRIDGE_DATA && ENBRIDGE_DATA.features) {{
+        for (const f of ENBRIDGE_DATA.features) {{
+          const p = f.properties || {{}};
+          if ((p.name || '').toLowerCase().includes(q)) {{
+            const c = f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0];
+            matches.push({{
+              name: p.name,
+              detail: `🛢️ Enbridge • ${{p.type || p.facility}}`,
+              latlng: [c[1], c[0]]
+            }});
+            if (matches.length >= 7) break;
+          }}
+        }}
+      }}
+
+      if (matches.length === 0) {{
+        panel.style.display = 'block';
+        panel.innerHTML = '<div style="padding:8px 10px; font-size:11px; color:#94a3b8;">No facilities or nodes found.</div>';
+        return;
+      }}
+
+      panel.style.display = 'block';
+      panel.innerHTML = matches.map(m => `
+        <div class="search-item" onclick="zoomToFacility(${{m.latlng[0]}}, ${{m.latlng[1]}})">
+          <div>
+            <strong style="color:#fff;">${{m.name}}</strong>
+            <div style="font-size:9.5px; color:#94a3b8;">${{m.detail}}</div>
+          </div>
+          <span style="color:var(--cyan); font-size:11px;">➔</span>
+        </div>
+      `).join('');
+    }}
+
+    function zoomToFacility(lat, lng) {{
+      document.getElementById('drawer-search-results').style.display = 'none';
+      if (map) {{
+        map.flyTo([lat, lng], 11, {{ duration: 1.2 }});
+      }}
+    }}
+
+    // =========================================================================
+    // CORRIDOR JUMPS & EXPORT SNAPSHOT
+    // =========================================================================
+    function navigateCorridor(btnEl, corridorKey) {{
+      document.querySelectorAll('.pierre-pill').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+
+      const preset = CORRIDOR_PRESETS[corridorKey];
+      if (preset && map) {{
+        map.flyTo([preset.lat, preset.lng], preset.zoom, {{
+          duration: 1.4,
+          easeLinearity: 0.25
+        }});
+      }}
+    }}
+
+    function exportSnapshot() {{
+      const btn = document.getElementById('pierre-export-btn');
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const exportData = {{
+        title: "Pierre's Power Scraper — Complete Vector Grid Snapshot",
+        exported_at: new Date().toISOString(),
+        viewport: map ? {{ center: map.getCenter(), zoom: map.getZoom() }} : {{}},
+        active_filters: filterState,
+        transmission_lines: LINES_DATA,
+        substations: SUBSTATIONS_DATA,
+        datacenters: DATACENTERS_DATA,
+        power_plants: PLANTS_DATA,
+        enbridge_corridors: ENBRIDGE_DATA
+      }};
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], {{ type: 'application/json' }});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pierre_grid_intel_${{timestamp}}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      btn.classList.add('saved');
+      btn.innerHTML = `<span>✓ Saved!</span>`;
+      setTimeout(() => {{
+        btn.classList.remove('saved');
+        btn.innerHTML = `
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>📥 Export</span>
+        `;
+      }}, 2500);
+    }}
+
+    // =========================================================================
+    // DRAGGABLE HUD
+    // =========================================================================
+    const dock = document.getElementById('pierre-floating-dock');
+    const minimizeBtn = document.getElementById('pierre-minimize-btn');
+    const miniBadge = document.getElementById('pierre-mini-badge');
+
+    if (minimizeBtn) {{
+      minimizeBtn.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        dock.classList.add('minimized');
+      }});
+    }}
+    if (miniBadge) {{
+      miniBadge.addEventListener('click', () => {{
+        dock.classList.remove('minimized');
+      }});
+    }}
+
+    const dragHandle = document.getElementById('pierre-drag-handle');
+    let isDragging = false, dragStartX = 0, dragStartY = 0, initialLeft = 0, initialTop = 0;
+
+    if (dragHandle) {{
+      dragHandle.addEventListener('mousedown', (e) => {{
+        isDragging = true;
+        const rect = dock.getBoundingClientRect();
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        initialLeft = rect.left;
+        initialTop = rect.top;
+        dock.style.transform = 'none';
+        dock.style.left = `${{initialLeft}}px`;
+        dock.style.top = `${{initialTop}}px`;
+        dock.style.bottom = 'auto';
+        document.body.style.userSelect = 'none';
+      }});
+
+      window.addEventListener('mousemove', (e) => {{
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        const newLeft = Math.max(10, Math.min(window.innerWidth - dock.offsetWidth - 10, initialLeft + dx));
+        const newTop = Math.max(10, Math.min(window.innerHeight - dock.offsetHeight - 10, initialTop + dy));
+        dock.style.left = `${{newLeft}}px`;
+        dock.style.top = `${{newTop}}px`;
+      }});
+
+      window.addEventListener('mouseup', () => {{
+        if (isDragging) {{
+          isDragging = false;
+          document.body.style.userSelect = '';
+        }}
+      }});
+    }}
+  </script>
+</body>
+</html>
+"""
+
+    print("\n[4/4] Writing compiled assets to cloudflare_deploy/index.html...")
+    with open(OUTPUT_HTML, "w", encoding="utf-8") as f:
+        f.write(html)
+
+    size_kb = OUTPUT_HTML.stat().st_size / 1024
+    print(f"[SUCCESS] North American Grid & Telemetry bundle compiled successfully:")
+    print(f"  • Target: {OUTPUT_HTML}")
+    print(f"  • Bundle Size: {size_kb:.2f} KB ({OUTPUT_HTML.stat().st_size} bytes)")
+    print(f"  • Basemaps: Esri World Dark Gray Canvas, Esri Satellite Hybrid, OpenStreetMap Topo")
+    print(f"  • Facilities Ingested: {len(plants_fc['features'])} power plants")
+    print(f"  • Transmission Corridors: {len(lines_fc['features'])} lines")
+    print(f"  • Bulk Substations: {len(substations_fc['features'])} nodes")
+    print(f"  • Hyperscale Datacenters: {len(datacenters_fc['features'])} facilities")
+    print(f"  • Enbridge Corridors: {len(enbridge_fc['features'])} pipeline routes & terminals")
+    print(f"  • Esri Leaflet Live HIFLD Streaming: Enabled")
+
+
+if __name__ == "__main__":
+    compile_cloudflare_viewer()
