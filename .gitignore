@@ -18,6 +18,10 @@ __pycache__/
 logs/
 cache/
 *.log
+*.exe
+*.yml
+*.yaml
+*.pem
 remote_url.txt
 
 # Sensitive session & cache exclusions
