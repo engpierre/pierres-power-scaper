@@ -436,23 +436,55 @@ def compile_cloudflare_viewer():
 
   <style>
     :root {{
-      --bg: #070b12;
-      --card-bg: rgba(13, 20, 36, 0.94);
-      --card-border: rgba(56, 189, 248, 0.28);
-      --cyan: #38bdf8;
-      --cyan-bright: #06b6d4;
-      --cyan-glow: rgba(56, 189, 248, 0.35);
-      --amber: #f59e0b;
-      --emerald: #10b981;
-      --purple: #a855f7;
-      --pink: #f472b6;
-      --rose: #f43f5e;
-      --lime: #84cc16;
-      --teal: #14b8a6;
-      --yellow: #eab308;
-      --danger: #ef4444;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
+      color-scheme: dark;
+      --bg: oklch(0.12 0.02 245);
+      --card-bg: oklch(0.16 0.03 245 / 0.94);
+      --card-border: oklch(0.75 0.15 220 / 0.35);
+      --cyan: oklch(0.78 0.16 215);
+      --cyan-bright: oklch(0.75 0.18 200);
+      --cyan-glow: oklch(0.78 0.16 215 / 0.35);
+      --amber: oklch(0.75 0.17 65);
+      --emerald: oklch(0.72 0.19 155);
+      --purple: oklch(0.70 0.22 305);
+      --pink: oklch(0.75 0.21 345);
+      --rose: oklch(0.68 0.24 15);
+      --lime: oklch(0.80 0.20 130);
+      --teal: oklch(0.73 0.15 178);
+      --yellow: oklch(0.82 0.18 90);
+      --danger: oklch(0.65 0.23 25);
+      --text: oklch(0.96 0.01 240);
+      --text-muted: oklch(0.70 0.02 240);
+
+      /* Transmission Voltage Tokens (OKLCH Perceptual Colors) */
+      --volt-765: oklch(0.76 0.24 330);  /* 765/735kV Magenta */
+      --volt-500: oklch(0.72 0.22 45);   /* 500kV Red-Orange */
+      --volt-345: oklch(0.76 0.18 70);   /* 345kV Amber */
+      --volt-230: oklch(0.80 0.20 130);  /* 230kV Lime */
+      --volt-115: oklch(0.74 0.18 200);  /* 115-138kV Cyan */
+      --volt-hvdc: oklch(0.76 0.19 230); /* Electric Blue */
+    }}
+
+    @media (prefers-contrast: more) {{
+      :root {{
+        --card-bg: oklch(0.08 0.01 245 / 0.98);
+        --card-border: oklch(0.88 0.18 215 / 0.90);
+        --text: #ffffff;
+        --text-muted: #cbd5e1;
+        --cyan-glow: rgba(56, 189, 248, 0.6);
+      }}
+      .kpi-card, .infra-toggle, .fuel-chip, .volt-pill, .pierre-pill, .pin-card {{
+        border-width: 1.5px !important;
+        border-color: rgba(255, 255, 255, 0.35) !important;
+      }}
+    }}
+
+    .kpi-val,
+    #mw-slider-val,
+    .badge,
+    .pill-tag,
+    .tabular-nums {{
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
     }}
 
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
@@ -549,21 +581,56 @@ def compile_cloudflare_viewer():
     #pin-overlay {{
       position: fixed;
       inset: 0;
-      z-index: 999999;
-      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.96) 0%, rgba(7, 11, 18, 0.99) 100%);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      max-height: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      background: transparent;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      transition: opacity 0.4s ease, visibility 0.4s ease;
+      opacity: 1;
+      transform: scale(1);
+      transition-property: opacity, transform, display, overlay;
+      transition-duration: 0.35s;
+      transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+      transition-behavior: allow-discrete;
     }}
 
-    #pin-overlay.unlocked {{
+    #pin-overlay::backdrop {{
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.94) 0%, rgba(7, 11, 18, 0.98) 100%);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      opacity: 1;
+      transition-property: opacity, display, overlay;
+      transition-duration: 0.35s;
+      transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+      transition-behavior: allow-discrete;
+    }}
+
+    #pin-overlay.unlocked,
+    #pin-overlay:not([open]):not(.force-open) {{
       opacity: 0;
-      visibility: hidden;
+      transform: scale(0.95);
       pointer-events: none;
+      display: none;
+    }}
+
+    #pin-overlay.unlocked::backdrop {{
+      opacity: 0;
+    }}
+
+    @starting-style {{
+      #pin-overlay[open] {{
+        opacity: 0;
+        transform: scale(0.94);
+      }}
+      #pin-overlay[open]::backdrop {{
+        opacity: 0;
+      }}
     }}
 
     .pin-card {{
@@ -694,7 +761,7 @@ def compile_cloudflare_viewer():
     .shake {{ animation: shake 0.4s ease-in-out; }}
 
     /* =========================================================================
-       DESKTOP FILTER PANEL PARITY (LEFT SLIDING DRAWER)
+       DESKTOP FILTER PANEL PARITY (NATIVE TOP LAYER POPOVER DRAWER)
        ========================================================================= */
     #filter-drawer {{
       position: fixed;
@@ -703,23 +770,38 @@ def compile_cloudflare_viewer():
       bottom: 84px;
       width: 360px;
       max-width: calc(100vw - 28px);
-      background: rgba(13, 20, 36, 0.95);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      background: var(--card-bg);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
       border: 1px solid var(--card-border);
       border-radius: 16px;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8), 0 0 25px rgba(56, 189, 248, 0.18);
-      z-index: 9999;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8), 0 0 25px var(--cyan-glow);
       display: flex;
       flex-direction: column;
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
       overflow: hidden;
+      margin: 0;
+      padding: 0;
+      color: var(--text);
+      transform: translateX(0);
+      opacity: 1;
+      transition-property: opacity, transform, display, overlay;
+      transition-duration: 0.3s;
+      transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+      transition-behavior: allow-discrete;
     }}
 
-    #filter-drawer.collapsed {{
-      transform: translateX(-380px);
+    #filter-drawer.collapsed,
+    #filter-drawer:not(:popover-open):not(.force-open) {{
+      transform: translateX(-390px);
       opacity: 0;
       pointer-events: none;
+    }}
+
+    @starting-style {{
+      #filter-drawer:popover-open {{
+        transform: translateX(-390px);
+        opacity: 0;
+      }}
     }}
 
     .drawer-header {{
@@ -766,31 +848,55 @@ def compile_cloudflare_viewer():
       flex-direction: column;
       gap: 16px;
       scrollbar-width: thin;
-      scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
+      scrollbar-color: var(--cyan-glow) transparent;
+      container-type: inline-size;
+      container-name: drawer;
     }}
     .drawer-content::-webkit-scrollbar {{ width: 5px; }}
     .drawer-content::-webkit-scrollbar-thumb {{
-      background: rgba(56, 189, 248, 0.3);
+      background: var(--cyan-glow);
       border-radius: 999px;
     }}
 
-    /* KPI Grid Header - 6 cards (3x2) */
+    /* KPI Grid Header - 6 cards (3x2) with Subgrid & Container Queries */
     .kpi-grid {{
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
     }}
+
+    @container drawer (inline-size < 320px) {{
+      .kpi-grid {{
+        grid-template-columns: repeat(2, 1fr);
+      }}
+    }}
+
     .kpi-card {{
       background: rgba(30, 41, 59, 0.6);
       border: 1px solid rgba(255, 255, 255, 0.06);
       border-radius: 8px;
       padding: 7px 8px;
+      display: grid;
+      grid-template-rows: subgrid;
+      grid-row: span 2;
+      gap: 2px;
     }}
+
+    @supports not (grid-template-rows: subgrid) {{
+      .kpi-card {{
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }}
+    }}
+
     .kpi-val {{
       font-size: 15px;
       font-weight: 800;
       color: #fff;
       line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
     }}
     .kpi-val.cyan {{ color: var(--cyan); }}
     .kpi-val.emerald {{ color: var(--emerald); }}
@@ -864,11 +970,17 @@ def compile_cloudflare_viewer():
       color: #fff;
     }}
 
-    /* Fuel Grid */
+    /* Fuel Grid with Container Query */
     .fuel-matrix {{
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 6px;
+    }}
+
+    @container drawer (inline-size < 280px) {{
+      .fuel-matrix {{
+        grid-template-columns: 1fr;
+      }}
     }}
     .fuel-chip {{
       background: rgba(30, 41, 59, 0.7);
@@ -1100,27 +1212,27 @@ def compile_cloudflare_viewer():
     }}
 
     /* =========================================================================
-       BOTTOM COMMAND DOCK (PIERRE HUD)
+       BOTTOM COMMAND DOCK (PIERRE HUD) & TACTILE MICRO-INTERACTIONS
        ========================================================================= */
     #pierre-floating-dock {{
       position: fixed;
       bottom: 18px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 99999;
+      z-index: 9000;
       background: var(--card-bg);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
       border: 1px solid var(--card-border);
-      border-radius: 14px;
-      padding: 7px 12px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(56, 189, 248, 0.2);
+      border-radius: 16px;
+      padding: 7px 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px var(--cyan-glow);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       user-select: none;
-      max-width: 96vw;
-      transition: all 0.25s ease;
+      max-width: min(96vw, 1100px);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), padding 0.2s ease, opacity 0.2s ease;
     }}
 
     #pierre-floating-dock.minimized {{
@@ -1141,16 +1253,6 @@ def compile_cloudflare_viewer():
       cursor: pointer;
     }}
 
-    .pierre-drag-handle {{
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748b;
-      cursor: grab;
-      padding: 2px 4px;
-    }}
-    .pierre-drag-handle:active {{ cursor: grabbing; }}
-
     .pierre-dock-brand {{
       display: flex;
       align-items: center;
@@ -1160,14 +1262,18 @@ def compile_cloudflare_viewer():
       color: #fff;
       border-right: 1px solid rgba(255, 255, 255, 0.1);
       padding-right: 8px;
+      white-space: nowrap;
     }}
 
     .pierre-pills-strip {{
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       overflow-x: auto;
       scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+      padding: 2px 0;
     }}
     .pierre-pills-strip::-webkit-scrollbar {{ display: none; }}
 
@@ -1184,6 +1290,7 @@ def compile_cloudflare_viewer():
       align-items: center;
       gap: 5px;
       white-space: nowrap;
+      scroll-snap-align: start;
       transition: all 0.15s ease;
     }}
     .pierre-pill:hover {{
@@ -1242,6 +1349,22 @@ def compile_cloudflare_viewer():
       animation: pierrePulse 2s infinite;
       display: inline-block;
     }}
+
+    /* Tactile Micro-Interactions across Interactive Elements */
+    .pin-btn:active,
+    .pierre-pill:active,
+    .infra-toggle:active,
+    .fuel-chip:active,
+    .volt-pill:active,
+    .region-pill:active,
+    .mw-preset-btn:active,
+    .pierre-export-btn:active,
+    #drawer-toggle-btn:active,
+    .bm-btn:active,
+    .drawer-close-btn:active {{
+      transform: scale(0.96) !important;
+      transition: transform 0.08s ease-out !important;
+    }}
     @keyframes pierrePulse {{
       0%, 100% {{ opacity: 1; transform: scale(1); }}
       50% {{ opacity: 0.45; transform: scale(0.85); }}
@@ -1250,8 +1373,8 @@ def compile_cloudflare_viewer():
 </head>
 <body>
 
-  <!-- Full-Screen Security PIN Lock Screen -->
-  <div id="pin-overlay">
+  <!-- Full-Screen Security PIN Lock Screen (Native Top-Layer Modal Dialog) -->
+  <dialog id="pin-overlay" class="pin-dialog">
     <div class="pin-card" id="pin-card">
       <div class="pin-badge">
         <span>🛡️</span>
@@ -1286,7 +1409,7 @@ def compile_cloudflare_viewer():
 
       <div class="pin-feedback" id="pin-feedback"></div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Interactive Map Canvas -->
   <div id="map"></div>
@@ -1297,8 +1420,8 @@ def compile_cloudflare_viewer():
     <span>Grid Filters & KPIs</span>
   </button>
 
-  <!-- Desktop-Parity Glassmorphic Left Filter Drawer -->
-  <aside id="filter-drawer">
+  <!-- Desktop-Parity Glassmorphic Left Filter Drawer (Native Top-Layer Popover) -->
+  <aside id="filter-drawer" popover="manual" role="dialog" aria-label="Pierre HUD Filters & Telemetry" class="force-open">
     <div class="drawer-header">
       <div class="drawer-title">
         <span>⚡</span>
@@ -1519,14 +1642,6 @@ def compile_cloudflare_viewer():
     </div>
 
     <div class="pierre-full-dock-content" style="display: flex; align-items: center; gap: 8px; width: 100%;">
-      <div class="pierre-drag-handle" id="pierre-drag-handle" title="Drag to reposition HUD">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="8" cy="6" r="2"></circle><circle cx="16" cy="6" r="2"></circle>
-          <circle cx="8" cy="12" r="2"></circle><circle cx="16" cy="12" r="2"></circle>
-          <circle cx="8" cy="18" r="2"></circle><circle cx="16" cy="18" r="2"></circle>
-        </svg>
-      </div>
-
       <div class="pierre-dock-brand">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5">
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
@@ -1644,6 +1759,9 @@ def compile_cloudflare_viewer():
         sessionStorage.setItem('pierre_auth_pin', REQUIRED_PIN);
         setTimeout(() => {{
           overlay.classList.add('unlocked');
+          if (overlay.close) {{
+            try {{ overlay.close(); }} catch(e) {{}}
+          }}
           initMap();
         }}, 400);
       }} else {{
@@ -1662,10 +1780,13 @@ def compile_cloudflare_viewer():
       sessionStorage.removeItem('pierre_auth_pin');
       clearPin();
       overlay.classList.remove('unlocked');
+      if (overlay.showModal && !overlay.open) {{
+        try {{ overlay.showModal(); }} catch(e) {{}}
+      }}
     }}
 
     window.addEventListener('keydown', (e) => {{
-      if (overlay.classList.contains('unlocked')) return;
+      if (overlay.classList.contains('unlocked') || !overlay.open) return;
       if (e.key >= '0' && e.key <= '9') enterDigit(e.key);
       else if (e.key === 'Backspace') deleteDigit();
       else if (e.key === 'Escape') clearPin();
@@ -1673,7 +1794,14 @@ def compile_cloudflare_viewer():
 
     if (sessionStorage.getItem('pierre_auth_pin') === REQUIRED_PIN) {{
       overlay.classList.add('unlocked');
+      if (overlay.close) {{
+        try {{ overlay.close(); }} catch(e) {{}}
+      }}
       window.addEventListener('DOMContentLoaded', initMap);
+    }} else {{
+      if (overlay.showModal) {{
+        try {{ overlay.showModal(); }} catch(e) {{}}
+      }}
     }}
 
     // =========================================================================
@@ -1776,6 +1904,7 @@ def compile_cloudflare_viewer():
       initRegionFilters();
       updateBadgeCounts();
       renderAllLayers();
+      initDrawer();
     }}
 
     function switchBasemap(bmKey) {{
@@ -1789,15 +1918,41 @@ def compile_cloudflare_viewer():
       if (activeBtn) activeBtn.classList.add('active');
     }}
 
+    function initDrawer() {{
+      const drawer = document.getElementById('filter-drawer');
+      const toggleBtn = document.getElementById('drawer-toggle-btn');
+      if (!drawer) return;
+      if (window.innerWidth > 1024) {{
+        if (typeof drawer.showPopover === 'function') {{
+          try {{ drawer.showPopover(); }} catch (e) {{}}
+        }}
+        drawer.classList.remove('collapsed');
+        if (toggleBtn) toggleBtn.style.display = 'none';
+      }} else {{
+        drawer.classList.add('collapsed');
+        if (typeof drawer.hidePopover === 'function') {{
+          try {{ drawer.hidePopover(); }} catch (e) {{}}
+        }}
+        if (toggleBtn) toggleBtn.style.display = 'flex';
+      }}
+    }}
+
     function toggleFilterDrawer(open) {{
       const drawer = document.getElementById('filter-drawer');
       const toggleBtn = document.getElementById('drawer-toggle-btn');
+      if (!drawer) return;
       if (open) {{
+        if (typeof drawer.showPopover === 'function') {{
+          try {{ drawer.showPopover(); }} catch (e) {{}}
+        }}
         drawer.classList.remove('collapsed');
-        toggleBtn.style.display = 'none';
+        if (toggleBtn) toggleBtn.style.display = 'none';
       }} else {{
         drawer.classList.add('collapsed');
-        toggleBtn.style.display = 'flex';
+        if (typeof drawer.hidePopover === 'function') {{
+          try {{ drawer.hidePopover(); }} catch (e) {{}}
+        }}
+        if (toggleBtn) toggleBtn.style.display = 'flex';
       }}
     }}
 
@@ -1848,8 +2003,19 @@ def compile_cloudflare_viewer():
     }}
 
     // =========================================================================
-    // LAYER RENDERING WITH REACTIVE TELEMETRY KPIS
+    // COOPERATIVE SCHEDULER & LAYER RENDERING (SUB-50ms INP)
     // =========================================================================
+    function yieldToMain() {{
+      if ('scheduler' in window && 'yield' in window.scheduler) {{
+        return window.scheduler.yield();
+      }}
+      return new Promise(resolve => {{
+        setTimeout(resolve, 0);
+      }});
+    }}
+
+    let plantRenderToken = 0;
+
     function renderAllLayers() {{
       renderPlants();
       renderTransmissionLines();
@@ -1859,9 +2025,11 @@ def compile_cloudflare_viewer():
       updateDynamicKPIs();
     }}
 
-    function renderPlants() {{
+    async function renderPlants() {{
       layers.plants.clearLayers();
       if (!filterState.master.plants || !PLANTS_DATA || !PLANTS_DATA.features) return;
+
+      const currentToken = ++plantRenderToken;
 
       const filtered = PLANTS_DATA.features.filter(f => {{
         const p = f.properties || {{}};
@@ -1873,49 +2041,58 @@ def compile_cloudflare_viewer():
         return true;
       }});
 
-      L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
-        pointToLayer: function(f, latlng) {{
-          const p = f.properties || {{}};
-          const mw = p.capacity_mw || 0;
-          const color = getFuelColor(p.fuel);
-          const radius = Math.max(3.5, Math.min(16, Math.sqrt(mw) * 0.45));
+      const BATCH_SIZE = 350;
+      for (let i = 0; i < filtered.length; i += BATCH_SIZE) {{
+        if (currentToken !== plantRenderToken) return;
+        const chunk = filtered.slice(i, i + BATCH_SIZE);
 
-          const marker = L.circleMarker(latlng, {{
-            radius: radius,
-            fillColor: color,
-            color: '#ffffff',
-            weight: 1,
-            opacity: 0.85,
-            fillOpacity: 0.75
-          }});
-          f.markerRef = marker;
-          return marker;
-        }},
-        onEachFeature: function(f, layer) {{
-          const p = f.properties || {{}};
-          const color = getFuelColor(p.fuel);
-          layer.bindPopup(`
-            <div style="font-family: inherit;">
-              <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-                <span style="font-size:14px;">⚡</span>
-                <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+        L.geoJSON({{ type: 'FeatureCollection', features: chunk }}, {{
+          pointToLayer: function(f, latlng) {{
+            const p = f.properties || {{}};
+            const mw = p.capacity_mw || 0;
+            const color = getFuelColor(p.fuel);
+            const radius = Math.max(3.5, Math.min(16, Math.sqrt(mw) * 0.45));
+
+            const marker = L.circleMarker(latlng, {{
+              radius: radius,
+              fillColor: color,
+              color: '#ffffff',
+              weight: 1,
+              opacity: 0.85,
+              fillOpacity: 0.75
+            }});
+            f.markerRef = marker;
+            return marker;
+          }},
+          onEachFeature: function(f, layer) {{
+            const p = f.properties || {{}};
+            const color = getFuelColor(p.fuel);
+            layer.bindPopup(`
+              <div style="font-family: inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span style="font-size:14px;">⚡</span>
+                  <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">Fuel Tech:</span>
+                  <span style="color:${{color}}; font-weight:700; text-transform:uppercase;">${{p.fuel}}</span>
+                  <span style="color:#94a3b8;">Capacity:</span>
+                  <span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}}</span>
+                  <span style="color:#94a3b8;">Operator:</span>
+                  <span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Independent'}}</span>
+                  <span style="color:#94a3b8;">Jurisdiction:</span>
+                  <span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
+                  <span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
+                </div>
               </div>
-              <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
-                <span style="color:#94a3b8;">Fuel Tech:</span>
-                <span style="color:${{color}}; font-weight:700; text-transform:uppercase;">${{p.fuel}}</span>
-                <span style="color:#94a3b8;">Capacity:</span>
-                <span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}}</span>
-                <span style="color:#94a3b8;">Operator:</span>
-                <span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Independent'}}</span>
-                <span style="color:#94a3b8;">Jurisdiction:</span>
-                <span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
-                <span style="color:#94a3b8;">Status:</span>
-                <span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
-              </div>
-            </div>
-          `);
+            `);
+          }}
+        }}).addTo(layers.plants);
+
+        if (i + BATCH_SIZE < filtered.length) {{
+          await yieldToMain();
         }}
-      }}).addTo(layers.plants);
+      }}
     }}
 
     function renderTransmissionLines() {{
@@ -2315,12 +2492,17 @@ def compile_cloudflare_viewer():
       updateDynamicKPIs();
     }}
 
+    let mwRafId = null;
     function handleMWSlider(val) {{
       filterState.minMW = parseInt(val, 10);
       document.getElementById('mw-slider-val').textContent = val == 0 ? '≥ 0 MW (All)' : `≥ ${{parseInt(val).toLocaleString()}} MW`;
       document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
-      renderPlants();
-      updateDynamicKPIs();
+      if (mwRafId) cancelAnimationFrame(mwRafId);
+      mwRafId = requestAnimationFrame(() => {{
+        renderPlants();
+        updateDynamicKPIs();
+        mwRafId = null;
+      }});
     }}
 
     function setMWPreset(val, btn) {{
@@ -2587,7 +2769,7 @@ def compile_cloudflare_viewer():
     }}
 
     // =========================================================================
-    // DRAGGABLE HUD
+    // PIERRE FLOATING COMMAND DOCK CONTROLLER
     // =========================================================================
     const dock = document.getElementById('pierre-floating-dock');
     const minimizeBtn = document.getElementById('pierre-minimize-btn');
@@ -2596,48 +2778,12 @@ def compile_cloudflare_viewer():
     if (minimizeBtn) {{
       minimizeBtn.addEventListener('click', (e) => {{
         e.stopPropagation();
-        dock.classList.add('minimized');
+        if (dock) dock.classList.add('minimized');
       }});
     }}
     if (miniBadge) {{
       miniBadge.addEventListener('click', () => {{
-        dock.classList.remove('minimized');
-      }});
-    }}
-
-    const dragHandle = document.getElementById('pierre-drag-handle');
-    let isDragging = false, dragStartX = 0, dragStartY = 0, initialLeft = 0, initialTop = 0;
-
-    if (dragHandle) {{
-      dragHandle.addEventListener('mousedown', (e) => {{
-        isDragging = true;
-        const rect = dock.getBoundingClientRect();
-        dragStartX = e.clientX;
-        dragStartY = e.clientY;
-        initialLeft = rect.left;
-        initialTop = rect.top;
-        dock.style.transform = 'none';
-        dock.style.left = `${{initialLeft}}px`;
-        dock.style.top = `${{initialTop}}px`;
-        dock.style.bottom = 'auto';
-        document.body.style.userSelect = 'none';
-      }});
-
-      window.addEventListener('mousemove', (e) => {{
-        if (!isDragging) return;
-        const dx = e.clientX - dragStartX;
-        const dy = e.clientY - dragStartY;
-        const newLeft = Math.max(10, Math.min(window.innerWidth - dock.offsetWidth - 10, initialLeft + dx));
-        const newTop = Math.max(10, Math.min(window.innerHeight - dock.offsetHeight - 10, initialTop + dy));
-        dock.style.left = `${{newLeft}}px`;
-        dock.style.top = `${{newTop}}px`;
-      }});
-
-      window.addEventListener('mouseup', () => {{
-        if (isDragging) {{
-          isDragging = false;
-          document.body.style.userSelect = '';
-        }}
+        if (dock) dock.classList.remove('minimized');
       }});
     }}
   </script>
