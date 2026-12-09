@@ -28,11 +28,12 @@ Features:
    - Operating Status Filters (All, Operating, Planned)
 4. Keyless Production Basemaps (Esri Dark Gray, Satellite Hybrid, OpenStreetMap Topo).
 5. Pierre HUD Command Dock (7 macro-corridor viewports, search bar, vector snapshot export, lock button).
-6. Security PIN Lock ('521521').
+6. Security SHA-256 PIN Gate (passkey read from .env at build time, never embedded in HTML).
 7. Emits single self-contained: cloudflare_deploy/index.html.
 """
 
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -47,8 +48,23 @@ CACHE_FILE = CACHE_DIR / "na_grid_enrichment.json"
 ENBRIDGE_GEOJSON_PATH = DATA_DIR / "enbridge_corridors.geojson"
 DEPLOY_DIR = BASE_DIR / "cloudflare_deploy"
 OUTPUT_HTML = DEPLOY_DIR / "index.html"
+ENV_PATH = BASE_DIR / ".env"
 
-PIN_PASSKEY = "521521"
+
+def _read_pin_from_env() -> str:
+    """Reads POWER_SCRAPER_PIN from gitignored .env or environment without hardcoding it in source."""
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            if k.strip() == "POWER_SCRAPER_PIN":
+                return v.strip().strip('"').strip("'")
+    pin = os.environ.get("POWER_SCRAPER_PIN", "").strip()
+    if not pin:
+        raise RuntimeError("POWER_SCRAPER_PIN missing in .env and environment.")
+    return pin
 
 # Curated Core Cross-Border Interties
 CURATED_TRANSMISSION_CORRIDORS = [
@@ -387,8 +403,9 @@ def ingest_all_raw_data() -> tuple[dict, dict, dict, dict]:
 
 
 def compile_cloudflare_viewer():
-    """Generates cloudflare_deploy/index.html with full desktop filter parity, keyless basemaps, and PIN lock."""
+    """Generates cloudflare_deploy/index.html with full desktop filter parity, keyless basemaps, and SHA-256 PIN gate."""
     DEPLOY_DIR.mkdir(parents=True, exist_ok=True)
+    pin_sha256 = hashlib.sha256(_read_pin_from_env().encode("utf-8")).hexdigest()
 
     print("\n[1/4] Ingesting all raw grid data, cached NA grid enrichment, and Enbridge assets...")
     plants_fc, lines_fc, substations_fc, datacenters_fc = ingest_all_raw_data()
@@ -428,8 +445,9 @@ def compile_cloudflare_viewer():
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Pierre's Power Scraper — Full Grid Telemetry & Intelligence</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Pierre's Power Scraper — Full Grid Telemetry &amp; Intelligence</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
   
   {leaflet_head}
@@ -455,13 +473,63 @@ def compile_cloudflare_viewer():
       --text: oklch(0.96 0.01 240);
       --text-muted: oklch(0.70 0.02 240);
 
-      /* Transmission Voltage Tokens (OKLCH Perceptual Colors) */
-      --volt-765: oklch(0.76 0.24 330);  /* 765/735kV Magenta */
-      --volt-500: oklch(0.72 0.22 45);   /* 500kV Red-Orange */
-      --volt-345: oklch(0.76 0.18 70);   /* 345kV Amber */
-      --volt-230: oklch(0.80 0.20 130);  /* 230kV Lime */
-      --volt-115: oklch(0.74 0.18 200);  /* 115-138kV Cyan */
-      --volt-hvdc: oklch(0.76 0.19 230); /* Electric Blue */
+      /* Transmission Voltage Tokens (Distinct Blue->Ice Ramp + Magenta HVDC) */
+      --volt-765: #bae6fd;  /* 765/735kV Ice Cyan */
+      --volt-500: #38bdf8;  /* 500kV Sky Blue */
+      --volt-345: #60a5fa;  /* 345kV Cobalt Blue */
+      --volt-230: #818cf8;  /* 230kV Periwinkle */
+      --volt-115: #94a3b8;  /* 115-138kV Slate Blue */
+      --volt-hvdc: #e879f9; /* HVDC Magenta Dashed */
+      --pipe-teal: #10b981; /* Pipeline Corridor Emerald Dashed */
+      --control-border: rgba(148, 163, 184, 0.45);
+    }}
+
+    .visually-hidden:where(:not(:focus-within, :active)) {{
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }}
+    .skip-link:focus-visible {{
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 10050;
+      background: #0369a1;
+      color: #ffffff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+    }}
+    :where(a:any-link, button, input, select, textarea):focus-visible {{
+      outline: 3px solid #38bdf8;
+      outline-offset: 2px;
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+      *, *::before, *::after {{
+        animation: none !important;
+        transition: none !important;
+      }}
+    }}
+    @media (pointer: coarse) {{
+      button, input, select, .leaflet-bar a {{
+        min-block-size: 44px !important;
+        min-inline-size: 44px !important;
+      }}
+    }}
+    @media (forced-colors: active) {{
+      .infra-toggle.active, .volt-pill.active, .fuel-chip.active,
+      .region-pill.active, .bm-btn.active, .mw-preset-btn.active, .pierre-pill.active {{
+        outline: 2px solid Highlight !important;
+      }}
+      .legend-swatch {{ forced-color-adjust: none; }}
     }}
 
     @media (prefers-contrast: more) {{
@@ -498,11 +566,136 @@ def compile_cloudflare_viewer():
       color: var(--text);
     }}
 
-    #map {{
+    #map-main {{
       width: 100vw;
       height: 100vh;
+      position: relative;
+    }}
+
+    #map {{
+      width: 100%;
+      height: 100%;
       background: #090d16;
       z-index: 1;
+    }}
+
+    .map-pan-controls {{
+      position: fixed;
+      top: 90px;
+      right: 10px;
+      z-index: 8200;
+      display: grid;
+      grid-template-columns: repeat(2, 30px);
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.9);
+      padding: 5px;
+      border-radius: 10px;
+      border: 1px solid var(--control-border);
+      backdrop-filter: blur(10px);
+    }}
+    .map-pan-btn {{
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--control-border);
+      color: #e2e8f0;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .map-pan-btn:hover {{
+      border-color: var(--cyan);
+      color: #fff;
+      background: rgba(56, 189, 248, 0.2);
+    }}
+
+    .map-legend {{
+      position: fixed;
+      right: 14px;
+      bottom: 86px;
+      z-index: 8500;
+      background: var(--card-bg);
+      border: 1px solid var(--control-border);
+      border-radius: 12px;
+      padding: 8px 11px;
+      max-width: 270px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+      font-size: 12px;
+      color: #e2e8f0;
+    }}
+    .legend-toggle-btn {{
+      width: 100%;
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid var(--control-border);
+      border-radius: 7px;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }}
+    .legend-toggle-btn:hover {{ border-color: var(--cyan); }}
+    .legend-body {{
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+    }}
+    .legend-body[hidden] {{ display: none; }}
+    .legend-group-title {{
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-top: 3px;
+    }}
+    .legend-row {{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: #e2e8f0;
+      line-height: 1.3;
+    }}
+    .legend-swatch {{
+      width: 22px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }}
+    .legend-line {{
+      width: 22px;
+      height: 0;
+      border-top-width: 3px;
+      border-top-style: solid;
+    }}
+    .legend-dot {{
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+    }}
+    .legend-diamond {{
+      width: 10px;
+      height: 10px;
+      transform: rotate(45deg);
+      background: #38bdf8;
+      border: 1.5px solid #ffffff;
+      border-radius: 2px;
     }}
 
     /* Custom Leaflet Dark Popup */
@@ -524,8 +717,10 @@ def compile_cloudflare_viewer():
       font-size: 12px !important;
     }}
     .leaflet-container a.leaflet-popup-close-button {{
-      color: #94a3b8 !important;
-      padding: 8px 10px 0 0 !important;
+      color: #cbd5e1 !important;
+      min-width: 28px !important;
+      min-height: 28px !important;
+      padding: 4px !important;
     }}
     .leaflet-container a.leaflet-popup-close-button:hover {{ color: var(--cyan) !important; }}
 
@@ -533,31 +728,54 @@ def compile_cloudflare_viewer():
     .leaflet-bar a {{
       background-color: rgba(15, 23, 42, 0.9) !important;
       color: var(--cyan) !important;
-      border-color: rgba(56, 189, 248, 0.25) !important;
+      border-color: rgba(56, 189, 248, 0.35) !important;
+      min-width: 30px !important;
+      min-height: 30px !important;
+      line-height: 30px !important;
     }}
     .leaflet-bar a:hover {{
       background-color: rgba(30, 41, 59, 0.95) !important;
       color: #fff !important;
     }}
+    .leaflet-control-attribution {{
+      background: rgba(12, 18, 34, 0.82) !important;
+      color: #cbd5e1 !important;
+      font-size: 11px !important;
+    }}
+    .leaflet-control-attribution a {{
+      color: var(--cyan) !important;
+      display: inline-block !important;
+      min-height: 24px !important;
+      line-height: 24px !important;
+      padding: 0 3px !important;
+    }}
 
-    /* Substation Diamond Marker */
+    /* Substation Diamond Marker (>= 24x24 interactive wrapper) */
+    .sub-diamond-wrap {{
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }}
     .sub-diamond-shape {{
       width: 12px;
       height: 12px;
       transform: rotate(45deg);
       border: 1.5px solid #ffffff;
       border-radius: 2px;
-      cursor: pointer;
+      pointer-events: none;
       transition: transform 0.15s ease;
     }}
-    .sub-diamond-shape:hover {{
-      transform: rotate(45deg) scale(1.4);
+    .sub-diamond-wrap:hover .sub-diamond-shape {{
+      transform: rotate(45deg) scale(1.35);
     }}
 
-    /* Datacenter Node Marker */
+    /* Datacenter Node Marker (>= 24x24 target) */
     .dc-node-box {{
-      width: 22px;
-      height: 22px;
+      width: 26px;
+      height: 26px;
       border-radius: 6px;
       background: rgba(15, 23, 42, 0.92);
       border: 1.5px solid #c084fc;
@@ -565,7 +783,7 @@ def compile_cloudflare_viewer():
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 12px;
+      font-size: 13px;
       cursor: pointer;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }}
@@ -573,6 +791,81 @@ def compile_cloudflare_viewer():
       transform: scale(1.35);
       box-shadow: 0 0 16px rgba(192, 132, 252, 0.95);
       border-color: #f472b6;
+    }}
+
+    /* Fuel-Donut Plant Clusters (Pass 2) */
+    .plant-cluster-icon {{
+      cursor: pointer;
+      transition: opacity 0.18s ease, transform 0.15s ease;
+    }}
+    .plant-cluster-wrap {{
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease;
+    }}
+    .plant-cluster-icon:hover .plant-cluster-wrap {{
+      transform: scale(1.1);
+    }}
+
+    /* Accessible 3-Tab Sidebar & Panel Container (Pass 2) */
+    .drawer-tablist {{
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--control-border);
+      padding-bottom: 2px;
+      flex-shrink: 0;
+    }}
+    .drawer-tab {{
+      position: relative;
+      flex: 1;
+      min-block-size: 34px;
+      min-inline-size: 28px;
+      background: transparent;
+      border: 0;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 6px 8px;
+      text-align: center;
+      border-radius: 6px 6px 0 0;
+    }}
+    .drawer-tab:hover {{
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.12);
+    }}
+    .drawer-tab[aria-selected="true"] {{
+      color: var(--cyan);
+    }}
+    .drawer-tab[aria-selected="true"]::after {{
+      content: "";
+      position: absolute;
+      inset: auto 6px 0;
+      border-block-end: 3px solid var(--cyan);
+    }}
+    .drawer-tab-panels {{
+      display: grid;
+    }}
+    .drawer-tab-panels > [role="tabpanel"] {{
+      grid-area: 1 / 1;
+      min-width: 0;
+    }}
+    .tab-panel-inner {{
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }}
+    .region-summary {{
+      font-size: 12px;
+      color: var(--cyan);
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--control-border);
+      border-radius: 7px;
+      padding: 6px 9px;
     }}
 
     /* =========================================================================
@@ -768,12 +1061,12 @@ def compile_cloudflare_viewer():
       top: 14px;
       left: 14px;
       bottom: 84px;
-      width: 360px;
+      width: 372px;
       max-width: calc(100vw - 28px);
       background: var(--card-bg);
       backdrop-filter: blur(24px) saturate(160%);
       -webkit-backdrop-filter: blur(24px) saturate(160%);
-      border: 1px solid var(--card-border);
+      border: 1px solid var(--control-border);
       border-radius: 16px;
       box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8), 0 0 25px var(--cyan-glow);
       display: flex;
@@ -788,6 +1081,9 @@ def compile_cloudflare_viewer():
       transition-duration: 0.3s;
       transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
       transition-behavior: allow-discrete;
+    }}
+    @media (max-width: 1440px) {{
+      #filter-drawer {{ width: 344px; }}
     }}
 
     #filter-drawer.collapsed,
@@ -825,11 +1121,13 @@ def compile_cloudflare_viewer():
 
     .drawer-close-btn {{
       background: transparent;
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      color: #94a3b8;
+      border: 1px solid var(--control-border);
+      color: #cbd5e1;
       border-radius: 6px;
-      padding: 3px 8px;
-      font-size: 11px;
+      padding: 4px 10px;
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       transition: all 0.15s;
@@ -901,8 +1199,8 @@ def compile_cloudflare_viewer():
     .kpi-val.cyan {{ color: var(--cyan); }}
     .kpi-val.emerald {{ color: var(--emerald); }}
     .kpi-lbl {{
-      font-size: 9.5px;
-      color: var(--text-muted);
+      font-size: 11px;
+      color: #cbd5e1;
       margin-top: 2px;
       text-transform: uppercase;
       letter-spacing: 0.3px;
@@ -919,29 +1217,33 @@ def compile_cloudflare_viewer():
       gap: 8px;
     }}
     .filter-sec-title {{
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       color: #e2e8f0;
       text-transform: uppercase;
-      letter-spacing: 0.6px;
+      letter-spacing: 0.5px;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }}
     .filter-sec-actions {{
       display: flex;
-      gap: 5px;
+      gap: 6px;
+      align-items: center;
     }}
     .sec-action-link {{
-      font-size: 10px;
+      font-size: 11.5px;
       color: var(--cyan);
-      background: none;
-      border: none;
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid transparent;
+      border-radius: 5px;
       cursor: pointer;
-      padding: 0;
+      padding: 2px 7px;
+      min-block-size: 24px;
+      min-inline-size: 24px;
       font-weight: 600;
     }}
-    .sec-action-link:hover {{ text-decoration: underline; }}
+    .sec-action-link:hover {{ text-decoration: underline; border-color: var(--control-border); }}
 
     /* Master Infrastructure Switches */
     .infra-switches {{
@@ -950,22 +1252,27 @@ def compile_cloudflare_viewer():
       gap: 6px;
     }}
     .infra-toggle {{
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      font: inherit;
+      text-align: left;
+      min-block-size: 30px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid var(--control-border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 11px;
+      padding: 6px 9px;
+      font-size: 12px;
       font-weight: 600;
       color: #cbd5e1;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 4px;
       cursor: pointer;
       user-select: none;
       transition: all 0.15s;
     }}
     .infra-toggle.active {{
-      background: rgba(56, 189, 248, 0.16);
+      background: rgba(56, 189, 248, 0.18);
       border-color: var(--cyan);
       color: #fff;
     }}
@@ -983,16 +1290,21 @@ def compile_cloudflare_viewer():
       }}
     }}
     .fuel-chip {{
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      font: inherit;
+      text-align: left;
+      min-block-size: 30px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid var(--control-border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 11px;
+      padding: 6px 9px;
+      font-size: 12px;
       font-weight: 600;
-      color: #94a3b8;
+      color: #cbd5e1;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 4px;
       cursor: pointer;
       user-select: none;
       transition: all 0.15s ease;
@@ -1002,52 +1314,58 @@ def compile_cloudflare_viewer():
       background: rgba(30, 41, 59, 0.95);
       color: #fff;
     }}
+    .fuel-chip.fuel-empty {{
+      opacity: 0.58;
+      border-style: dashed;
+    }}
     .fuel-chip .badge {{
-      font-size: 9.5px;
-      padding: 1px 5px;
+      font-size: 11.5px;
+      padding: 1px 6px;
       border-radius: 4px;
-      background: rgba(0, 0, 0, 0.4);
+      background: rgba(0, 0, 0, 0.48);
       font-weight: 700;
+      white-space: nowrap;
     }}
 
     /* Capacity Slider & Presets */
     .mw-slider-box {{
-      background: rgba(30, 41, 59, 0.5);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--control-border);
       border-radius: 10px;
       padding: 10px 12px;
     }}
     .slider-header {{
       display: flex;
       justify-content: space-between;
-      font-size: 11px;
-      color: #cbd5e1;
+      font-size: 12px;
+      color: #e2e8f0;
       margin-bottom: 6px;
     }}
     .slider-header strong {{ color: var(--cyan); }}
     .mw-range {{
       width: 100%;
-      height: 6px;
+      min-height: 24px;
       border-radius: 999px;
-      background: rgba(51, 65, 85, 0.8);
-      outline: none;
+      background: transparent;
       accent-color: var(--cyan);
       cursor: pointer;
     }}
     .mw-presets {{
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 5px;
       margin-top: 8px;
-      flex-wrap: wrap;
     }}
     .mw-preset-btn {{
-      flex: 1;
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      min-block-size: 26px;
+      min-inline-size: 26px;
+      white-space: nowrap;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--control-border);
       border-radius: 5px;
-      padding: 3px 6px;
-      color: #94a3b8;
-      font-size: 10px;
+      padding: 4px 6px;
+      color: #cbd5e1;
+      font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s;
@@ -1062,20 +1380,22 @@ def compile_cloudflare_viewer():
 
     /* Voltage Pills */
     .volt-pills {{
-      display: flex;
-      gap: 5px;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
     }}
     .volt-pill {{
-      flex: 1;
-      min-width: 50px;
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      font: inherit;
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      white-space: nowrap;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid var(--control-border);
       border-radius: 6px;
       padding: 5px 6px;
-      font-size: 10.5px;
+      font-size: 12px;
       font-weight: 700;
-      color: #94a3b8;
+      color: #cbd5e1;
       text-align: center;
       cursor: pointer;
       transition: all 0.15s;
@@ -1092,15 +1412,21 @@ def compile_cloudflare_viewer():
       display: flex;
       gap: 4px;
       flex-wrap: wrap;
+      max-height: 210px;
+      overflow-y: auto;
+      padding-right: 2px;
     }}
+    .region-pill[hidden] {{ display: none; }}
     .region-pill {{
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      min-block-size: 24px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid var(--control-border);
       border-radius: 5px;
-      padding: 3px 7px;
-      font-size: 10.5px;
+      padding: 3px 8px;
+      font-size: 12px;
       font-weight: 600;
-      color: #94a3b8;
+      color: #cbd5e1;
       cursor: pointer;
       transition: all 0.15s;
       user-select: none;
@@ -1118,15 +1444,16 @@ def compile_cloudflare_viewer():
     }}
     .search-input-field {{
       width: 100%;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      min-block-size: 36px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--control-border);
       border-radius: 8px;
-      padding: 7px 10px 7px 28px;
+      padding: 7px 10px 7px 30px;
       color: #fff;
-      font-size: 11.5px;
-      outline: none;
+      font-size: 12.5px;
       transition: all 0.2s ease;
     }}
+    .search-input-field::placeholder {{ color: #94a3b8; opacity: 1; }}
     .search-input-field:focus {{
       border-color: var(--cyan);
       box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
@@ -1136,7 +1463,7 @@ def compile_cloudflare_viewer():
       left: 9px;
       top: 50%;
       transform: translateY(-50%);
-      font-size: 11px;
+      font-size: 12px;
       color: var(--cyan);
       pointer-events: none;
     }}
@@ -1147,12 +1474,14 @@ def compile_cloudflare_viewer():
     }}
     .bm-btn {{
       flex: 1;
-      background: rgba(30, 41, 59, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      min-block-size: 30px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--control-border);
       border-radius: 6px;
       padding: 5px 6px;
-      color: #cbd5e1;
-      font-size: 10.5px;
+      color: #e2e8f0;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
@@ -1169,18 +1498,25 @@ def compile_cloudflare_viewer():
       max-height: 180px;
       overflow-y: auto;
       background: rgba(15, 23, 42, 0.98);
-      border: 1px solid var(--card-border);
+      border: 1px solid var(--control-border);
       border-radius: 8px;
       margin-top: 4px;
     }}
     .search-item {{
-      padding: 6px 10px;
-      font-size: 11px;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      min-block-size: 34px;
+      padding: 7px 10px;
+      font-size: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       cursor: pointer;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }}
     .search-item:hover {{ background: rgba(56, 189, 248, 0.2); }}
 
@@ -1192,11 +1528,13 @@ def compile_cloudflare_viewer():
       z-index: 9998;
       background: var(--card-bg);
       backdrop-filter: blur(14px);
-      border: 1px solid var(--card-border);
+      border: 1px solid var(--control-border);
       border-radius: 10px;
       padding: 8px 12px;
+      min-block-size: 36px;
+      min-inline-size: 36px;
       color: #fff;
-      font-size: 11.5px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
@@ -1223,7 +1561,7 @@ def compile_cloudflare_viewer():
       background: var(--card-bg);
       backdrop-filter: blur(24px) saturate(160%);
       -webkit-backdrop-filter: blur(24px) saturate(160%);
-      border: 1px solid var(--card-border);
+      border: 1px solid var(--control-border);
       border-radius: 16px;
       padding: 7px 14px;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px var(--cyan-glow);
@@ -1231,7 +1569,7 @@ def compile_cloudflare_viewer():
       align-items: center;
       gap: 10px;
       user-select: none;
-      max-width: min(96vw, 1100px);
+      max-width: min(97vw, 1220px);
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), padding 0.2s ease, opacity 0.2s ease;
     }}
 
@@ -1245,9 +1583,14 @@ def compile_cloudflare_viewer():
 
     .pierre-mini-badge {{
       display: none;
+      background: transparent;
+      border: 0;
+      font: inherit;
+      min-block-size: 28px;
+      min-inline-size: 28px;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--cyan);
       cursor: pointer;
@@ -1257,15 +1600,40 @@ def compile_cloudflare_viewer():
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 800;
       color: #fff;
-      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
       padding-right: 8px;
       white-space: nowrap;
+      flex-shrink: 0;
     }}
 
+    .dock-scroll-wrap {{
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }}
+    .dock-arrow-btn {{
+      flex-shrink: 0;
+      min-block-size: 28px;
+      min-inline-size: 26px;
+      padding: 0 6px;
+      border-radius: 7px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--control-border);
+      color: #e2e8f0;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }}
+    .dock-arrow-btn:hover {{ border-color: var(--cyan); color: #fff; }}
+
     .pierre-pills-strip {{
+      flex: 1 1 auto;
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1273,18 +1641,22 @@ def compile_cloudflare_viewer():
       scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
       scroll-snap-type: x proximity;
-      padding: 2px 0;
+      padding: 2px 4px;
+      mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
     }}
     .pierre-pills-strip::-webkit-scrollbar {{ display: none; }}
 
     .pierre-pill {{
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+      background: rgba(30, 41, 59, 0.82);
+      border: 1px solid var(--control-border);
       border-radius: 7px;
-      padding: 4px 8px;
-      font-size: 11px;
+      padding: 4px 9px;
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      font-size: 12px;
       font-weight: 600;
-      color: #94a3b8;
+      color: #cbd5e1;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -1296,32 +1668,55 @@ def compile_cloudflare_viewer():
     .pierre-pill:hover {{
       color: #fff;
       background: rgba(56, 189, 248, 0.15);
-      border-color: rgba(56, 189, 248, 0.4);
+      border-color: rgba(56, 189, 248, 0.6);
     }}
     .pierre-pill.active {{
-      background: rgba(56, 189, 248, 0.22);
+      background: rgba(56, 189, 248, 0.25);
       border-color: var(--cyan);
       color: #fff;
     }}
     .pierre-pill-enb {{
-      border-color: rgba(245, 158, 11, 0.4) !important;
+      border-color: rgba(245, 158, 11, 0.55) !important;
       color: #fde047 !important;
     }}
 
     .pill-tag {{
-      font-size: 9px;
-      padding: 1px 4px;
+      font-size: 11px;
+      padding: 1px 5px;
       border-radius: 3px;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.1);
     }}
+
+    .dock-pinned-actions {{
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }}
+    .dock-action-btn {{
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--control-border);
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }}
+    .dock-action-btn:hover {{ border-color: var(--cyan); color: #fff; }}
 
     .pierre-export-btn {{
       background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(56, 189, 248, 0.15));
       border: 1px solid var(--cyan);
       border-radius: 7px;
-      padding: 4px 9px;
+      padding: 4px 10px;
+      min-block-size: 28px;
+      min-inline-size: 28px;
       color: var(--cyan);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
@@ -1372,18 +1767,20 @@ def compile_cloudflare_viewer():
   </style>
 </head>
 <body>
+  <a href="#map-main" class="skip-link visually-hidden">Skip to interactive grid map</a>
+  <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Full-Screen Security PIN Lock Screen (Native Top-Layer Modal Dialog) -->
-  <dialog id="pin-overlay" class="pin-dialog">
+  <dialog id="pin-overlay" class="pin-dialog" aria-labelledby="pin-title">
     <div class="pin-card" id="pin-card">
       <div class="pin-badge">
-        <span>🛡️</span>
+        <span aria-hidden="true">🛡️</span>
         <span>Restricted Grid Telemetry // D1 Access</span>
       </div>
-      <h2>Pierre's Power Scraper</h2>
+      <h2 id="pin-title">Pierre's Power Scraper</h2>
       <p>Enter 6-digit access passkey to decrypt 24/7 Canadian and US cross-border transmission, pipeline corridors, substations, and power asset layers.</p>
 
-      <div class="pin-dots">
+      <div class="pin-dots" aria-hidden="true">
         <div class="pin-dot" id="dot-0"></div>
         <div class="pin-dot" id="dot-1"></div>
         <div class="pin-dot" id="dot-2"></div>
@@ -1393,43 +1790,73 @@ def compile_cloudflare_viewer():
       </div>
 
       <div class="pin-keypad">
-        <button class="pin-btn" onclick="enterDigit('1')">1</button>
-        <button class="pin-btn" onclick="enterDigit('2')">2</button>
-        <button class="pin-btn" onclick="enterDigit('3')">3</button>
-        <button class="pin-btn" onclick="enterDigit('4')">4</button>
-        <button class="pin-btn" onclick="enterDigit('5')">5</button>
-        <button class="pin-btn" onclick="enterDigit('6')">6</button>
-        <button class="pin-btn" onclick="enterDigit('7')">7</button>
-        <button class="pin-btn" onclick="enterDigit('8')">8</button>
-        <button class="pin-btn" onclick="enterDigit('9')">9</button>
-        <button class="pin-btn action-btn" onclick="clearPin()">CLEAR</button>
-        <button class="pin-btn" onclick="enterDigit('0')">0</button>
-        <button class="pin-btn action-btn" onclick="deleteDigit()">⌫</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('1')">1</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('2')">2</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('3')">3</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('4')">4</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('5')">5</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('6')">6</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('7')">7</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('8')">8</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('9')">9</button>
+        <button type="button" class="pin-btn action-btn" onclick="clearPin()">CLEAR</button>
+        <button type="button" class="pin-btn" onclick="enterDigit('0')">0</button>
+        <button type="button" class="pin-btn action-btn" onclick="deleteDigit()" aria-label="Backspace">⌫</button>
       </div>
 
-      <div class="pin-feedback" id="pin-feedback"></div>
+      <div class="pin-feedback" id="pin-feedback" role="status" aria-live="polite"></div>
     </div>
   </dialog>
 
-  <!-- Interactive Map Canvas -->
-  <div id="map"></div>
+  <!-- Interactive Map Landmark & Accessible Pan Controls -->
+  <main id="map-main" tabindex="-1">
+    <h1 class="visually-hidden">Pierre's Power Scraper — North American Grid Telemetry &amp; Intelligence</h1>
+    <div id="map" role="region" aria-label="Interactive North American power grid map"></div>
+    <div class="map-pan-controls" role="group" aria-label="Map pan controls">
+      <button type="button" class="map-pan-btn" aria-label="Pan map up" onclick="panMapBy(0, -140)">&uarr;</button>
+      <button type="button" class="map-pan-btn" aria-label="Pan map down" onclick="panMapBy(0, 140)">&darr;</button>
+      <button type="button" class="map-pan-btn" aria-label="Pan map left" onclick="panMapBy(-180, 0)">&larr;</button>
+      <button type="button" class="map-pan-btn" aria-label="Pan map right" onclick="panMapBy(180, 0)">&rarr;</button>
+    </div>
+    <section id="map-legend" class="map-legend" aria-label="Map legend">
+      <button type="button" id="legend-toggle-btn" class="legend-toggle-btn" aria-expanded="true" aria-controls="legend-body" onclick="toggleLegend()">
+        <span>Map Legend</span>
+        <span id="legend-arrow" aria-hidden="true">&#9662;</span>
+      </button>
+      <div id="legend-body" class="legend-body">
+        <div class="legend-group-title">Lines &amp; Corridors</div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#bae6fd;"></span></span><span>765 / 735 kV Spine</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#38bdf8;"></span></span><span>500 kV Backbone</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#60a5fa;"></span></span><span>345 kV Intertie</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#818cf8;"></span></span><span>230 kV Regional</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#e879f9; border-top-style:dashed;"></span></span><span>HVDC Intertie</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#10b981; border-top-style:dashed;"></span></span><span>Pipelines (Enbridge)</span></div>
+        <div class="legend-group-title">Assets</div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#f97316;"></span></span><span>Gas Plant (Orange only)</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#06b6d4;"></span></span><span>Hydro / <span style="color:#c084fc;">Nuclear</span> Plant</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-diamond"></span></span><span>Bulk Substation</span></div>
+        <div class="legend-row"><span class="legend-swatch" aria-hidden="true">🖥️</span><span>Hyperscale Datacenter</span></div>
+        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#0f172a; border:2px solid #38bdf8;"></span></span><span>Plant Cluster (click to zoom)</span></div>
+      </div>
+    </section>
+  </main>
 
   <!-- Drawer Toggle Button (Visible when drawer is closed) -->
-  <button id="drawer-toggle-btn" onclick="toggleFilterDrawer(true)" title="Open Multi-Dimensional Filter Drawer">
-    <span style="color:var(--cyan);">🎛️</span>
-    <span>Grid Filters & KPIs</span>
+  <button type="button" id="drawer-toggle-btn" onclick="toggleFilterDrawer(true)" title="Open Multi-Dimensional Filter Drawer">
+    <span style="color:var(--cyan);" aria-hidden="true">🎛️</span>
+    <span>Grid Filters &amp; KPIs</span>
   </button>
 
   <!-- Desktop-Parity Glassmorphic Left Filter Drawer (Native Top-Layer Popover) -->
-  <aside id="filter-drawer" popover="manual" role="dialog" aria-label="Pierre HUD Filters & Telemetry" class="force-open">
+  <aside id="filter-drawer" popover="manual" aria-label="Pierre HUD Filters and Telemetry" class="force-open">
     <div class="drawer-header">
       <div class="drawer-title">
-        <span>⚡</span>
+        <span aria-hidden="true">⚡</span>
         <span class="brand">Pierre HUD</span>
-        <span style="color:#64748b;">//</span>
-        <span style="font-weight:600; color:#cbd5e1;">Filters & Telemetry</span>
+        <span style="color:#64748b;" aria-hidden="true">//</span>
+        <span style="font-weight:600; color:#cbd5e1;">Filters &amp; Telemetry</span>
       </div>
-      <button class="drawer-close-btn" onclick="toggleFilterDrawer(false)" title="Hide Filter Drawer">✕ Close</button>
+      <button type="button" class="drawer-close-btn" onclick="toggleFilterDrawer(false)" title="Hide Filter Drawer">✕ Close</button>
     </div>
 
     <div class="drawer-content">
@@ -1464,242 +1891,277 @@ def compile_cloudflare_viewer():
       <!-- 2. Search & Basemap Switcher -->
       <div class="filter-sec">
         <div class="search-box-row">
-          <span class="search-input-icon">🔍</span>
+          <label for="drawer-search" class="visually-hidden">Search facilities, substations, and transmission lines</label>
+          <span class="search-input-icon" aria-hidden="true">🔍</span>
           <input type="text" id="drawer-search" class="search-input-field" placeholder="Search facilities, substations, lines..." oninput="handleSearch(this.value)">
         </div>
         <div id="drawer-search-results"></div>
 
-        <div class="basemap-switcher-row" style="margin-top:6px;">
-          <button class="bm-btn active" id="bm-dark" onclick="switchBasemap('dark')">🌑 Esri Dark Grid</button>
-          <button class="bm-btn" id="bm-sat" onclick="switchBasemap('sat')">🛰️ Satellite Hybrid</button>
-          <button class="bm-btn" id="bm-osm" onclick="switchBasemap('osm')">🗺️ OSM Topo</button>
+        <div class="basemap-switcher-row" style="margin-top:6px;" role="group" aria-label="Basemap selection">
+          <button type="button" class="bm-btn active" id="bm-dark" aria-pressed="true" onclick="switchBasemap('dark')">🌑 Esri Dark Grid</button>
+          <button type="button" class="bm-btn" id="bm-sat" aria-pressed="false" onclick="switchBasemap('sat')">🛰️ Satellite Hybrid</button>
+          <button type="button" class="bm-btn" id="bm-osm" aria-pressed="false" onclick="switchBasemap('osm')">🗺️ OSM Topo</button>
         </div>
       </div>
 
-      <!-- 3. Infrastructure Layer Master Switches (6 switches) -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Infrastructure Layers</span>
-        </div>
-        <div class="infra-switches">
-          <div class="infra-toggle active" id="sw-plants" onclick="toggleMasterLayer('plants', this)">
-            <span>🏭 Power Plants</span>
-            <span style="font-size:10px;">ON</span>
-          </div>
-          <div class="infra-toggle active" id="sw-lines" onclick="toggleMasterLayer('lines', this)">
-            <span>⚡ HV Lines</span>
-            <span style="font-size:10px;">ON</span>
-          </div>
-          <div class="infra-toggle active" id="sw-substations" onclick="toggleMasterLayer('substations', this)">
-            <span>🔌 Substations</span>
-            <span style="font-size:10px;">ON</span>
-          </div>
-          <div class="infra-toggle active" id="sw-datacenters" onclick="toggleMasterLayer('datacenters', this)">
-            <span>🖥️ Datacenters</span>
-            <span style="font-size:10px;">ON</span>
-          </div>
-          <div class="infra-toggle active" id="sw-enbridge" onclick="toggleMasterLayer('enbridge', this)">
-            <span>🛢️ Pipelines</span>
-            <span style="font-size:10px;">ON</span>
-          </div>
-          <div class="infra-toggle" id="sw-live-hifld" onclick="toggleLiveHifldSwitch(this)" title="Stream North American transmission lines dynamically from ArcGIS FeatureServer down to street level">
-            <span>🌐 Live ArcGIS Grid</span>
-            <span style="font-size:10px;">OFF</span>
-          </div>
-        </div>
+      <!-- Accessible 3-Tab Sidebar Controls (Layers · Filters · Regions) -->
+      <div class="drawer-tablist" id="drawer-tablist" focusgroup="tablist nomemory" aria-label="Filter sections">
+        <button type="button" role="tab" id="tab-layers" class="drawer-tab" aria-selected="true" tabindex="0" focusgroupstart>Layers</button>
+        <button type="button" role="tab" id="tab-filters" class="drawer-tab" aria-selected="false" tabindex="-1">Filters</button>
+        <button type="button" role="tab" id="tab-regions" class="drawer-tab" aria-selected="false" tabindex="-1">Regions</button>
       </div>
 
-      <!-- 4. Transmission Voltage (kV) Classes -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Transmission Voltage (kV)</span>
-          <div class="filter-sec-actions">
-            <button class="sec-action-link" onclick="setAllVoltages(true)">All</button>
-            <span style="color:#475569;">•</span>
-            <button class="sec-action-link" onclick="setAllVoltages(false)">None</button>
-          </div>
-        </div>
-        <div class="volt-pills">
-          <div class="volt-pill active" onclick="toggleVoltage('735', this)" title="735kV / 765kV Bulk Spines">765/735kV</div>
-          <div class="volt-pill active" onclick="toggleVoltage('500', this)" title="500kV Major Backbones">500kV</div>
-          <div class="volt-pill active" onclick="toggleVoltage('345', this)" title="345kV / 400kV Bulk Interties">345kV</div>
-          <div class="volt-pill active" onclick="toggleVoltage('230', this)" title="230kV Regional Spines">230kV</div>
-          <div class="volt-pill active" onclick="toggleVoltage('115', this)" title="115kV - 138kV Transmission">115-138kV</div>
-          <div class="volt-pill active" onclick="toggleVoltage('hvdc', this)" title="High Voltage Direct Current Cables">⚡ HVDC</div>
-        </div>
-      </div>
+      <div class="drawer-tab-panels">
+        <!-- TAB 1: LAYERS -->
+        <div id="panel-layers" role="tabpanel" aria-labelledby="tab-layers">
+          <div class="tab-panel-inner">
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Infrastructure Layers</span>
+              </div>
+              <div class="infra-switches">
+                <button type="button" class="infra-toggle active" id="sw-plants" aria-pressed="true" onclick="toggleMasterLayer('plants', this)">
+                  <span>🏭 Power Plants</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+                <button type="button" class="infra-toggle active" id="sw-lines" aria-pressed="true" onclick="toggleMasterLayer('lines', this)">
+                  <span>⚡ HV Lines</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+                <button type="button" class="infra-toggle active" id="sw-substations" aria-pressed="true" onclick="toggleMasterLayer('substations', this)">
+                  <span>🔌 Substations</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+                <button type="button" class="infra-toggle active" id="sw-datacenters" aria-pressed="true" onclick="toggleMasterLayer('datacenters', this)">
+                  <span>🖥️ Datacenters</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+                <button type="button" class="infra-toggle active" id="sw-enbridge" aria-pressed="true" onclick="toggleMasterLayer('enbridge', this)">
+                  <span>🛢️ Pipelines</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+                <button type="button" class="infra-toggle" id="sw-live-hifld" aria-pressed="false" onclick="toggleLiveHifldSwitch(this)" title="Stream North American transmission lines dynamically from ArcGIS FeatureServer down to street level">
+                  <span>🌐 Live ArcGIS Grid</span>
+                  <span style="font-size:11px;">OFF</span>
+                </button>
+                <button type="button" class="infra-toggle active" id="sw-cluster" aria-pressed="true" style="grid-column: 1 / -1;" onclick="toggleClusterSwitch(this)" title="Group dense plants into fuel-donut clusters at regional zoom">
+                  <span>🫧 Cluster Plants (Low Zoom)</span>
+                  <span style="font-size:11px;">ON</span>
+                </button>
+              </div>
+            </div>
 
-      <!-- 5. Fuel / Technology Matrix -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Fuel / Technology Matrix</span>
-          <div class="filter-sec-actions">
-            <button class="sec-action-link" onclick="setAllFuels(true)">All</button>
-            <span style="color:#475569;">•</span>
-            <button class="sec-action-link" onclick="setAllFuels(false)">None</button>
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Transmission Voltage (kV)</span>
+                <div class="filter-sec-actions">
+                  <button type="button" class="sec-action-link" onclick="setAllVoltages(true)">All</button>
+                  <span style="color:#64748b;" aria-hidden="true">•</span>
+                  <button type="button" class="sec-action-link" onclick="setAllVoltages(false)">None</button>
+                </div>
+              </div>
+              <div class="volt-pills">
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('735', this)" title="735kV / 765kV Bulk Spines">765/735kV</button>
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('500', this)" title="500kV Major Backbones">500kV</button>
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('345', this)" title="345kV / 400kV Bulk Interties">345kV</button>
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('230', this)" title="230kV Regional Spines">230kV</button>
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('115', this)" title="115kV - 138kV Transmission">115-138kV</button>
+                <button type="button" class="volt-pill active" aria-pressed="true" onclick="toggleVoltage('hvdc', this)" title="High Voltage Direct Current Cables">⚡ HVDC</button>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="fuel-matrix">
-          <div class="fuel-chip active" style="color:var(--purple);" onclick="toggleFuel('nuclear', this)">
-            <span>⚛ Nuclear</span>
-            <span class="badge" id="badge-nuclear">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--cyan-bright);" onclick="toggleFuel('hydro', this)">
-            <span>💧 Hydro</span>
-            <span class="badge" id="badge-hydro">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--amber);" onclick="toggleFuel('gas', this)">
-            <span>🔥 Gas</span>
-            <span class="badge" id="badge-gas">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--emerald);" onclick="toggleFuel('storage', this)">
-            <span>🔋 Storage/Battery</span>
-            <span class="badge" id="badge-storage">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--teal);" onclick="toggleFuel('wind', this)">
-            <span>💨 Wind</span>
-            <span class="badge" id="badge-wind">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--yellow);" onclick="toggleFuel('solar', this)">
-            <span>☀️ Solar</span>
-            <span class="badge" id="badge-solar">0</span>
-          </div>
-          <div class="fuel-chip active" style="color:var(--text-muted);" onclick="toggleFuel('other', this)">
-            <span>⚙️ Other</span>
-            <span class="badge" id="badge-other">0</span>
-          </div>
-        </div>
-      </div>
 
-      <!-- 6. Capacity (MW) Threshold Slider & Presets -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Capacity (MW) Threshold</span>
-        </div>
-        <div class="mw-slider-box">
-          <div class="slider-header">
-            <span>Minimum Capacity:</span>
-            <strong id="mw-slider-val">≥ 0 MW (All)</strong>
-          </div>
-          <input type="range" id="mw-slider" class="mw-range" min="0" max="4000" step="50" value="0" oninput="handleMWSlider(this.value)">
-          <div class="mw-presets">
-            <button class="mw-preset-btn active" onclick="setMWPreset(0, this)">All</button>
-            <button class="mw-preset-btn" onclick="setMWPreset(50, this)">≥50 MW</button>
-            <button class="mw-preset-btn" onclick="setMWPreset(250, this)">≥250 MW</button>
-            <button class="mw-preset-btn" onclick="setMWPreset(500, this)">≥500 MW</button>
-            <button class="mw-preset-btn" onclick="setMWPreset(1000, this)">≥1 GW</button>
-          </div>
-        </div>
-      </div>
+        <!-- TAB 2: FILTERS -->
+        <div id="panel-filters" role="tabpanel" aria-labelledby="tab-filters" hidden="until-found">
+          <div class="tab-panel-inner">
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Fuel / Technology Matrix</span>
+                <div class="filter-sec-actions">
+                  <button type="button" class="sec-action-link" onclick="setAllFuels(true)">All</button>
+                  <span style="color:#64748b;" aria-hidden="true">•</span>
+                  <button type="button" class="sec-action-link" onclick="setAllFuels(false)">None</button>
+                </div>
+              </div>
+              <div class="fuel-matrix">
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--purple);" onclick="toggleFuel('nuclear', this)">
+                  <span>⚛ Nuclear</span>
+                  <span class="badge" id="badge-nuclear">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--cyan-bright);" onclick="toggleFuel('hydro', this)">
+                  <span>💧 Hydro</span>
+                  <span class="badge" id="badge-hydro">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--amber);" onclick="toggleFuel('gas', this)">
+                  <span>🔥 Gas</span>
+                  <span class="badge" id="badge-gas">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--emerald);" onclick="toggleFuel('storage', this)">
+                  <span>🔋 Storage</span>
+                  <span class="badge" id="badge-storage">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--teal);" onclick="toggleFuel('wind', this)">
+                  <span>💨 Wind</span>
+                  <span class="badge" id="badge-wind">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--yellow);" onclick="toggleFuel('solar', this)">
+                  <span>☀️ Solar</span>
+                  <span class="badge" id="badge-solar">0</span>
+                </button>
+                <button type="button" class="fuel-chip active" aria-pressed="true" style="color:var(--text-muted);" onclick="toggleFuel('other', this)">
+                  <span>⚙️ Other</span>
+                  <span class="badge" id="badge-other">0</span>
+                </button>
+              </div>
+            </div>
 
-      <!-- 7. Jurisdiction / Country / Region Filter -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Jurisdiction / Country</span>
-        </div>
-        <div style="display:flex; gap:5px; margin-bottom:6px;">
-          <button class="region-pill active" id="btn-country-all" onclick="setCountryFilter('ALL')">All</button>
-          <button class="region-pill" id="btn-country-ca" onclick="setCountryFilter('Canada')">🍁 Canada Only</button>
-          <button class="region-pill" id="btn-country-us" onclick="setCountryFilter('US')">🦅 US Only</button>
-        </div>
-        <div class="filter-sec-title" style="margin-top:4px;">
-          <span style="font-size:10px; color:var(--text-muted);">Provinces & Border States</span>
-          <div class="filter-sec-actions">
-            <button class="sec-action-link" onclick="setAllRegions(true)">All</button>
-            <span style="color:#475569;">•</span>
-            <button class="sec-action-link" onclick="setAllRegions(false)">Clear</button>
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Capacity (MW) Threshold</span>
+              </div>
+              <div class="mw-slider-box">
+                <div class="slider-header">
+                  <label for="mw-slider">Minimum Capacity:</label>
+                  <strong id="mw-slider-val">≥ 0 MW (All)</strong>
+                </div>
+                <input type="range" id="mw-slider" class="mw-range" min="0" max="4000" step="50" value="0" oninput="handleMWSlider(this.value)">
+                <div class="mw-presets">
+                  <button type="button" class="mw-preset-btn active" aria-pressed="true" onclick="setMWPreset(0, this)">All</button>
+                  <button type="button" class="mw-preset-btn" aria-pressed="false" onclick="setMWPreset(50, this)">≥50 MW</button>
+                  <button type="button" class="mw-preset-btn" aria-pressed="false" onclick="setMWPreset(250, this)">≥250 MW</button>
+                  <button type="button" class="mw-preset-btn" aria-pressed="false" onclick="setMWPreset(500, this)">≥500 MW</button>
+                  <button type="button" class="mw-preset-btn" aria-pressed="false" onclick="setMWPreset(1000, this)">≥1 GW</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Operating Status</span>
+              </div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" class="region-pill active" aria-pressed="true" id="btn-status-all" onclick="setStatusFilter('ALL')">All</button>
+                <button type="button" class="region-pill" aria-pressed="false" id="btn-status-op" onclick="setStatusFilter('operating')">● Operating</button>
+                <button type="button" class="region-pill" aria-pressed="false" id="btn-status-plan" onclick="setStatusFilter('planned')">⚙ Planned</button>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="region-pills" id="region-pills-container">
-          <!-- Populated dynamically -->
-        </div>
-      </div>
 
-      <!-- 8. Operating Status Filter -->
-      <div class="filter-sec">
-        <div class="filter-sec-title">
-          <span>Operating Status</span>
-        </div>
-        <div style="display:flex; gap:5px;">
-          <button class="region-pill active" id="btn-status-all" onclick="setStatusFilter('ALL')">All</button>
-          <button class="region-pill" id="btn-status-op" onclick="setStatusFilter('operating')">● Operating</button>
-          <button class="region-pill" id="btn-status-plan" onclick="setStatusFilter('planned')">⚙ Planned / Construction</button>
+        <!-- TAB 3: REGIONS -->
+        <div id="panel-regions" role="tabpanel" aria-labelledby="tab-regions" hidden="until-found">
+          <div class="tab-panel-inner">
+            <div class="filter-sec">
+              <div class="filter-sec-title">
+                <span>Jurisdiction / Country</span>
+              </div>
+              <div style="display:flex; gap:5px; margin-bottom:4px;">
+                <button type="button" class="region-pill active" aria-pressed="true" id="btn-country-all" onclick="setCountryFilter('ALL')">All</button>
+                <button type="button" class="region-pill" aria-pressed="false" id="btn-country-ca" onclick="setCountryFilter('Canada')">🍁 Canada Only</button>
+                <button type="button" class="region-pill" aria-pressed="false" id="btn-country-us" onclick="setCountryFilter('US')">🦅 US Only</button>
+              </div>
+            </div>
+
+            <div class="filter-sec">
+              <div id="region-summary" class="region-summary">Loading regions...</div>
+              <div class="search-box-row">
+                <label for="region-search" class="visually-hidden">Filter provinces and border states</label>
+                <span class="search-input-icon" aria-hidden="true">🔍</span>
+                <input type="search" id="region-search" class="search-input-field" placeholder="Filter states/provinces (QC, ON, NY...)" oninput="filterRegionPills(this.value)">
+              </div>
+              <div class="filter-sec-title" style="margin-top:2px;">
+                <span style="font-size:11px; color:#cbd5e1;">Provinces &amp; Border States</span>
+                <div class="filter-sec-actions">
+                  <button type="button" class="sec-action-link" onclick="setAllRegions(true)">All</button>
+                  <span style="color:#64748b;" aria-hidden="true">•</span>
+                  <button type="button" class="sec-action-link" onclick="setAllRegions(false)">Clear</button>
+                </div>
+              </div>
+              <div class="region-pills" id="region-pills-container">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Reset All -->
-      <button onclick="resetAllFilters()" style="width:100%; background:rgba(30,41,59,0.8); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; padding:7px 10px; font-size:11px; font-weight:700; cursor:pointer; margin-top:4px;">
-        ↺ Reset All Filters to Default
+      <button type="button" onclick="resetViewAndFilters()" style="width:100%; min-block-size:34px; background:rgba(30,41,59,0.85); border:1px solid var(--control-border); color:#e2e8f0; border-radius:8px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer; margin-top:4px;">
+        ↺ Reset All Filters &amp; View
       </button>
     </div>
   </aside>
 
   <!-- Bottom Floating Command Dock (Pierre HUD) -->
-  <div id="pierre-floating-dock">
-    <div class="pierre-mini-badge" id="pierre-mini-badge" title="Click to expand Pierre HUD">
-      <div class="pierre-status-dot"></div>
+  <nav id="pierre-floating-dock" aria-label="Corridor navigation and tools">
+    <button type="button" class="pierre-mini-badge" id="pierre-mini-badge" title="Click to expand Pierre HUD">
+      <span class="pierre-status-dot" aria-hidden="true"></span>
       <span>⚡ Pierre HUD [+]</span>
-    </div>
+    </button>
 
-    <div class="pierre-full-dock-content" style="display: flex; align-items: center; gap: 8px; width: 100%;">
+    <div class="pierre-full-dock-content" style="display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0;">
       <div class="pierre-dock-brand">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5" aria-hidden="true">
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
         </svg>
         <span>⚡ Pierre HUD</span>
-        <button class="pierre-toggle-btn" id="pierre-minimize-btn" title="Minimize to tiny badge" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; border-radius:4px; padding:2px 5px; cursor:pointer;">[–]</button>
+        <button type="button" class="pierre-toggle-btn" id="pierre-minimize-btn" aria-label="Minimize Pierre HUD" title="Minimize to tiny badge" style="background:transparent; border:1px solid var(--control-border); color:#cbd5e1; border-radius:4px; min-block-size:24px; min-inline-size:26px; padding:2px 6px; cursor:pointer;">[–]</button>
       </div>
 
-      <div class="pierre-pills-strip" id="pierre-pills-strip">
-        <button class="pierre-pill pierre-pill-enb" onclick="navigateCorridor(this, 'enb')" title="Enbridge Core Network (Dawn/Line 5/Line 9/Mainline)">
-          <span>🛢️ ENB Core</span>
-          <span class="pill-tag" style="background: rgba(0,0,0,0.4); color: #fde047;">Dawn/L5/L9</span>
-        </button>
-        <button class="pierre-pill" onclick="navigateCorridor(this, 'qc_ny')" title="Quebec ➔ NY / NE (CHPE 400kV HVDC)">
-          <span>QC ➔ NY</span>
-          <span class="pill-tag">CHPE</span>
-        </button>
-        <button class="pierre-pill" onclick="navigateCorridor(this, 'on_nyiso')" title="Ontario ➔ NYISO / MISO (Nuclear & 500kV)">
-          <span>ON ➔ NYISO</span>
-          <span class="pill-tag">Nuclear</span>
-        </button>
-        <button class="pierre-pill" onclick="navigateCorridor(this, 'midwest')" title="Upper Midwest ➔ MISO (Great Northern Line)">
-          <span>Midwest</span>
-          <span class="pill-tag">MISO</span>
-        </button>
-        <button class="pierre-pill" onclick="navigateCorridor(this, 'west')" title="Western Intertie (AB/BC ➔ PNW)">
-          <span>West Intertie</span>
-          <span class="pill-tag">AB/BC</span>
-        </button>
-        <button class="pierre-pill" onclick="navigateCorridor(this, 'atlantic')" title="Atlantic Hub (Maritime Link & Labrador Island)">
-          <span>Atlantic</span>
-          <span class="pill-tag">Maritime</span>
-        </button>
-        <button class="pierre-pill active" onclick="navigateCorridor(this, 'macro')" title="Full Cross-Border Macro CAN-US">
-          <span>Macro</span>
-          <span class="pill-tag">CAN-US</span>
-        </button>
+      <div class="dock-scroll-wrap">
+        <button type="button" class="dock-arrow-btn" id="dock-scroll-left" aria-label="Scroll corridors left" onclick="scrollCorridors(-180)">&lsaquo;</button>
+        <div class="pierre-pills-strip" id="pierre-pills-strip">
+          <button type="button" class="pierre-pill pierre-pill-enb" onclick="navigateCorridor(this, 'enb')" onmouseenter="applyCorridorSpotlight('enb')" onfocus="applyCorridorSpotlight('enb')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Enbridge Core Network (Dawn/Line 5/Line 9/Mainline)">
+            <span>🛢️ ENB Core</span>
+            <span class="pill-tag" style="background: rgba(0,0,0,0.45); color: #fde047;">Dawn/L5/L9</span>
+          </button>
+          <button type="button" class="pierre-pill" onclick="navigateCorridor(this, 'qc_ny')" onmouseenter="applyCorridorSpotlight('qc_ny')" onfocus="applyCorridorSpotlight('qc_ny')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Quebec ➔ NY / NE (CHPE 400kV HVDC)">
+            <span>QC ➔ NY</span>
+            <span class="pill-tag">CHPE</span>
+          </button>
+          <button type="button" class="pierre-pill" onclick="navigateCorridor(this, 'on_nyiso')" onmouseenter="applyCorridorSpotlight('on_nyiso')" onfocus="applyCorridorSpotlight('on_nyiso')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Ontario ➔ NYISO / MISO (Nuclear &amp; 500kV)">
+            <span>ON ➔ NYISO</span>
+            <span class="pill-tag">Nuclear</span>
+          </button>
+          <button type="button" class="pierre-pill" onclick="navigateCorridor(this, 'midwest')" onmouseenter="applyCorridorSpotlight('midwest')" onfocus="applyCorridorSpotlight('midwest')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Upper Midwest ➔ MISO (Great Northern Line)">
+            <span>Midwest</span>
+            <span class="pill-tag">MISO</span>
+          </button>
+          <button type="button" class="pierre-pill" onclick="navigateCorridor(this, 'west')" onmouseenter="applyCorridorSpotlight('west')" onfocus="applyCorridorSpotlight('west')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Western Intertie (AB/BC ➔ PNW)">
+            <span>West Intertie</span>
+            <span class="pill-tag">AB/BC</span>
+          </button>
+          <button type="button" class="pierre-pill" onclick="navigateCorridor(this, 'atlantic')" onmouseenter="applyCorridorSpotlight('atlantic')" onfocus="applyCorridorSpotlight('atlantic')" onmouseleave="clearCorridorSpotlight()" onblur="clearCorridorSpotlight()" title="Atlantic Hub (Maritime Link &amp; Labrador Island)">
+            <span>Atlantic</span>
+            <span class="pill-tag">Maritime</span>
+          </button>
+          <button type="button" class="pierre-pill active" id="pill-macro" onclick="navigateCorridor(this, 'macro')" onmouseenter="clearCorridorSpotlight()" onfocus="clearCorridorSpotlight()" title="Full Cross-Border Macro CAN-US">
+            <span>Macro</span>
+            <span class="pill-tag">CAN-US</span>
+          </button>
+        </div>
+        <button type="button" class="dock-arrow-btn" id="dock-scroll-right" aria-label="Scroll corridors right" onclick="scrollCorridors(180)">&rsaquo;</button>
       </div>
 
-      <button id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local JSON file">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>📥 Export</span>
-      </button>
-
-      <button onclick="lockHUD()" title="Lock Screen (Requires PIN 521521)" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; border-radius:6px; padding:4px 7px; font-size:11px; cursor:pointer;">
-        🔒 Lock
-      </button>
-
-      <div style="display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--emerald); font-weight: 700; padding: 2px 4px;">
-        <div class="pierre-status-dot"></div>
-        <span>LIVE</span>
+      <div class="dock-pinned-actions">
+        <button type="button" id="pierre-reset-btn" class="dock-action-btn" onclick="resetViewAndFilters()" title="Reset map camera and all filters">↺ Reset</button>
+        <button type="button" id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local JSON file">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>📥 Export</span>
+        </button>
+        <button type="button" class="dock-action-btn" onclick="lockHUD()" title="Lock Screen">🔒 Lock</button>
+        <div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--emerald); font-weight: 700; padding: 2px 4px; white-space: nowrap;">
+          <span class="pierre-status-dot" aria-hidden="true"></span>
+          <span>LIVE</span>
+        </div>
       </div>
     </div>
-  </div>
+  </nav>
 
   {mapping_scripts}
 
@@ -1712,15 +2174,21 @@ def compile_cloudflare_viewer():
     const SUBSTATIONS_DATA = {substations_json};
     const DATACENTERS_DATA = {datacenters_json};
     const ENBRIDGE_DATA = {enbridge_json};
-    const REQUIRED_PIN = "{PIN_PASSKEY}";
+    const PIN_SHA256 = "{pin_sha256}";
 
     // =========================================================================
-    // SECURITY PIN LOCK
+    // SECURITY SHA-256 PIN GATE
     // =========================================================================
     let enteredPin = "";
     const overlay = document.getElementById('pin-overlay');
     const feedback = document.getElementById('pin-feedback');
     const pinCard = document.getElementById('pin-card');
+
+    async function sha256Hex(text) {{
+      const buf = new TextEncoder().encode(text);
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }}
 
     function updateDots() {{
       for (let i = 0; i < 6; i++) {{
@@ -1752,18 +2220,19 @@ def compile_cloudflare_viewer():
       feedback.textContent = "";
     }}
 
-    function verifyPin() {{
-      if (enteredPin === REQUIRED_PIN) {{
+    async function verifyPin() {{
+      const hashed = await sha256Hex(enteredPin);
+      if (hashed === PIN_SHA256) {{
         feedback.style.color = "var(--emerald)";
         feedback.textContent = "✓ ACCESS GRANTED • DECRYPTING TELEMETRY...";
-        sessionStorage.setItem('pierre_auth_pin', REQUIRED_PIN);
+        sessionStorage.setItem('pierre_auth_hash', PIN_SHA256);
         setTimeout(() => {{
           overlay.classList.add('unlocked');
           if (overlay.close) {{
             try {{ overlay.close(); }} catch(e) {{}}
           }}
           initMap();
-        }}, 400);
+        }}, 250);
       }} else {{
         pinCard.classList.add('shake');
         for (let i = 0; i < 6; i++) document.getElementById(`dot-${{i}}`).classList.add('error');
@@ -1777,7 +2246,7 @@ def compile_cloudflare_viewer():
     }}
 
     function lockHUD() {{
-      sessionStorage.removeItem('pierre_auth_pin');
+      sessionStorage.removeItem('pierre_auth_hash');
       clearPin();
       overlay.classList.remove('unlocked');
       if (overlay.showModal && !overlay.open) {{
@@ -1792,7 +2261,15 @@ def compile_cloudflare_viewer():
       else if (e.key === 'Escape') clearPin();
     }});
 
-    if (sessionStorage.getItem('pierre_auth_pin') === REQUIRED_PIN) {{
+    window.addEventListener('paste', (e) => {{
+      if (overlay.classList.contains('unlocked') || !overlay.open) return;
+      const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\\D/g, '').slice(0, 6);
+      if (!pasted) return;
+      enteredPin = "";
+      for (const ch of pasted) enterDigit(ch);
+    }});
+
+    if (sessionStorage.getItem('pierre_auth_hash') === PIN_SHA256) {{
       overlay.classList.add('unlocked');
       if (overlay.close) {{
         try {{ overlay.close(); }} catch(e) {{}}
@@ -1823,13 +2300,23 @@ def compile_cloudflare_viewer():
 
     // Master Filters State
     const filterState = {{
-      master: {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false }},
+      master: {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false, clusterPlants: true }},
       fuels: {{ nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true }},
       minMW: 0,
       voltages: {{ '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true }},
       country: 'ALL',
       status: 'ALL',
       regions: new Set()
+    }};
+    let activeSpotlight = null;
+    let allRegionCodes = [];
+    const CORRIDOR_SPOTLIGHTS = {{
+      enb: {{ mode: 'enbridge' }},
+      qc_ny: {{ mode: 'bbox', bounds: [[40.2, -76.5], [47.5, -70.0]] }},
+      on_nyiso: {{ mode: 'bbox', bounds: [[41.5, -83.5], [46.5, -75.0]] }},
+      midwest: {{ mode: 'bbox', bounds: [[41.5, -96.5], [50.0, -83.0]] }},
+      west: {{ mode: 'bbox', bounds: [[45.0, -126.0], [56.0, -108.0]] }},
+      atlantic: {{ mode: 'bbox', bounds: [[43.0, -69.5], [54.5, -52.0]] }}
     }};
 
     const CORRIDOR_PRESETS = {{
@@ -1853,6 +2340,48 @@ def compile_cloudflare_viewer():
       return '#94a3b8';
     }}
 
+    let announceTimer = null;
+    function announceStatus(msg) {{
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => {{
+        const el = document.getElementById('live-announcer');
+        if (el) el.textContent = msg;
+      }}, 250);
+    }}
+
+    function animSec(sec) {{
+      return (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0 : sec;
+    }}
+
+    function panMapBy(dx, dy) {{
+      if (map) map.panBy([dx, dy], {{ animate: animSec(1) > 0 }});
+    }}
+
+    function scrollCorridors(dx) {{
+      const strip = document.getElementById('pierre-pills-strip');
+      if (strip) strip.scrollBy({{ left: dx, behavior: animSec(1) > 0 ? 'smooth' : 'auto' }});
+    }}
+
+    function toggleLegend(forceOpen = null) {{
+      const body = document.getElementById('legend-body');
+      const btn = document.getElementById('legend-toggle-btn');
+      const arrow = document.getElementById('legend-arrow');
+      if (!body || !btn) return;
+      const open = forceOpen === null ? body.hidden : !!forceOpen;
+      body.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (arrow) arrow.innerHTML = open ? '&#9662;' : '&#9656;';
+    }}
+
+    function getVoltageStyle(kv, isHvdc = false) {{
+      if (isHvdc) return {{ color: '#e879f9', weight: 3.8, dashArray: '8, 6' }};
+      if (kv >= 700) return {{ color: '#bae6fd', weight: 4.5, dashArray: null }};
+      if (kv >= 500) return {{ color: '#38bdf8', weight: 3.8, dashArray: null }};
+      if (kv >= 345) return {{ color: '#60a5fa', weight: 3.2, dashArray: null }};
+      if (kv >= 200) return {{ color: '#818cf8', weight: 2.6, dashArray: null }};
+      return {{ color: '#94a3b8', weight: 2.0, dashArray: null }};
+    }}
+
     function initMap() {{
       if (map) return;
 
@@ -1864,15 +2393,19 @@ def compile_cloudflare_viewer():
         zoomControl: false
       }});
 
+      const labelsPane = map.createPane('labelsPane');
+      labelsPane.style.zIndex = 650;
+      labelsPane.style.pointerEvents = 'none';
+
       L.control.zoom({{ position: 'topright' }}).addTo(map);
 
-      // Basemaps (Keyless Production Standards)
+      // Basemaps (Keyless Production Standards with city/border labels above markers)
       basemapGroups['dark'] = L.layerGroup([
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
           maxZoom: 16, attribution: 'Esri, HERE, Garmin, © OpenStreetMap'
         }}),
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
-          maxZoom: 16, pane: 'overlayPane'
+          maxZoom: 16, pane: 'labelsPane', opacity: 0.9
         }})
       ]);
 
@@ -1881,7 +2414,7 @@ def compile_cloudflare_viewer():
           maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics'
         }}),
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
-          maxZoom: 19, pane: 'overlayPane'
+          maxZoom: 19, pane: 'labelsPane', opacity: 0.92
         }})
       ]);
 
@@ -1902,9 +2435,65 @@ def compile_cloudflare_viewer():
       layers.enbridgeHubs = L.layerGroup().addTo(map);
 
       initRegionFilters();
+      initDrawerTabs();
       updateBadgeCounts();
       renderAllLayers();
       initDrawer();
+
+      let zoomTimer = null;
+      map.on('zoomend', () => {{
+        if (!filterState.master.plants || !filterState.master.clusterPlants) return;
+        clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(() => {{
+          renderPlants();
+        }}, 90);
+      }});
+    }}
+
+    function selectDrawerTab(tabEl, moveFocus = false) {{
+      const tabs = Array.from(document.querySelectorAll('#drawer-tablist [role="tab"]'));
+      const panels = Array.from(document.querySelectorAll('.drawer-tab-panels > [role="tabpanel"]'));
+      if (!tabEl || !tabs.length) return;
+      for (const t of tabs) {{
+        const sel = t === tabEl;
+        t.setAttribute('aria-selected', String(sel));
+        t.tabIndex = sel ? 0 : -1;
+        t.toggleAttribute('focusgroupstart', sel);
+      }}
+      for (const p of panels) {{
+        const match = p.getAttribute('aria-labelledby') === tabEl.id;
+        p.hidden = match ? false : 'until-found';
+      }}
+      if (moveFocus) tabEl.focus();
+    }}
+
+    function initDrawerTabs() {{
+      const tablist = document.getElementById('drawer-tablist');
+      if (!tablist) return;
+      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+      for (const t of tabs) {{
+        t.addEventListener('click', () => selectDrawerTab(t, false));
+      }}
+      tablist.addEventListener('keydown', (e) => {{
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx < 0) return;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx >= 0) {{
+          e.preventDefault();
+          selectDrawerTab(tabs[nextIdx], true);
+        }}
+      }});
+      document.querySelectorAll('.drawer-tab-panels > [role="tabpanel"]').forEach(panel => {{
+        panel.addEventListener('beforematch', () => {{
+          const tabId = panel.getAttribute('aria-labelledby');
+          const t = tabId ? document.getElementById(tabId) : null;
+          if (t) selectDrawerTab(t, false);
+        }});
+      }});
     }}
 
     function switchBasemap(bmKey) {{
@@ -1913,27 +2502,32 @@ def compile_cloudflare_viewer():
       basemapGroups[bmKey].addTo(map);
       activeBasemap = bmKey;
 
-      document.querySelectorAll('.bm-btn').forEach(b => b.classList.remove('active'));
-      const activeBtn = document.getElementById(`bm-${{bmKey}}`);
-      if (activeBtn) activeBtn.classList.add('active');
+      document.querySelectorAll('.bm-btn').forEach(b => {{
+        const act = b.id === `bm-${{bmKey}}`;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-pressed', String(act));
+      }});
+      announceStatus(`Basemap switched to ${{bmKey}}`);
     }}
 
     function initDrawer() {{
       const drawer = document.getElementById('filter-drawer');
       const toggleBtn = document.getElementById('drawer-toggle-btn');
       if (!drawer) return;
-      if (window.innerWidth > 1024) {{
+      if (window.innerWidth > 1280) {{
         if (typeof drawer.showPopover === 'function') {{
           try {{ drawer.showPopover(); }} catch (e) {{}}
         }}
         drawer.classList.remove('collapsed');
         if (toggleBtn) toggleBtn.style.display = 'none';
+        toggleLegend(true);
       }} else {{
         drawer.classList.add('collapsed');
         if (typeof drawer.hidePopover === 'function') {{
           try {{ drawer.hidePopover(); }} catch (e) {{}}
         }}
         if (toggleBtn) toggleBtn.style.display = 'flex';
+        toggleLegend(false);
       }}
     }}
 
@@ -1981,10 +2575,36 @@ def compile_cloudflare_viewer():
       }});
 
       filterState.regions = new Set(sorted);
+      allRegionCodes = sorted.slice();
 
       container.innerHTML = sorted.map(r => `
-        <button class="region-pill active" id="reg-${{r}}" onclick="toggleRegion('${{r}}', this)">${{r}}</button>
+        <button type="button" class="region-pill active" aria-pressed="true" id="reg-${{r}}" onclick="toggleRegion('${{r}}', this)">${{r}}</button>
       `).join('');
+      updateRegionSummary();
+    }}
+
+    function updateRegionSummary() {{
+      const el = document.getElementById('region-summary');
+      if (!el) return;
+      const total = allRegionCodes.length;
+      const sel = allRegionCodes.filter(r => filterState.regions.has(r));
+      if (sel.length === total && total > 0) {{
+        el.textContent = `Selected: All ${{total}} regions`;
+      }} else if (sel.length === 0) {{
+        el.textContent = 'Selected: 0 regions (none shown)';
+      }} else if (sel.length <= 4) {{
+        el.textContent = `Selected (${{sel.length}}): ${{sel.join(' · ')}}`;
+      }} else {{
+        el.textContent = `Selected (${{sel.length}}): ${{sel.slice(0, 3).join(' · ')}} +${{sel.length - 3}} more`;
+      }}
+    }}
+
+    function filterRegionPills(query) {{
+      const q = String(query || '').trim().toUpperCase();
+      document.querySelectorAll('#region-pills-container .region-pill').forEach(p => {{
+        const code = p.textContent.trim().toUpperCase();
+        p.hidden = Boolean(q && !code.includes(q));
+      }});
     }}
 
     function updateBadgeCounts() {{
@@ -1998,7 +2618,11 @@ def compile_cloudflare_viewer():
       }}
       for (const [fuel, c] of Object.entries(counts)) {{
         const b = document.getElementById(`badge-${{fuel}}`);
-        if (b) b.textContent = c.toLocaleString();
+        if (b) {{
+          b.textContent = c === 0 ? '0 · none' : c.toLocaleString();
+          const chip = b.closest('.fuel-chip');
+          if (chip) chip.classList.toggle('fuel-empty', c === 0);
+        }}
       }}
     }}
 
@@ -2025,6 +2649,62 @@ def compile_cloudflare_viewer():
       updateDynamicKPIs();
     }}
 
+    function toggleClusterSwitch(el) {{
+      filterState.master.clusterPlants = !filterState.master.clusterPlants;
+      el.classList.toggle('active', filterState.master.clusterPlants);
+      el.setAttribute('aria-pressed', String(filterState.master.clusterPlants));
+      el.querySelector('span:last-child').textContent = filterState.master.clusterPlants ? 'ON' : 'OFF';
+      renderPlants();
+      announceStatus(`Plant clustering ${{filterState.master.clusterPlants ? 'enabled' : 'disabled'}}`);
+    }}
+
+    function buildClusterDonutSvg(fuelCounts, count, sizePx) {{
+      const entries = Object.entries(fuelCounts).filter(([, v]) => v > 0);
+      const r = (sizePx / 2) - 4;
+      const circ = 2 * Math.PI * r;
+      let offset = 0;
+      const segs = [];
+      for (const [fuel, cnt] of entries) {{
+        const dash = (cnt / count) * circ;
+        const col = getFuelColor(fuel);
+        segs.push(
+          `<circle cx="${{sizePx / 2}}" cy="${{sizePx / 2}}" r="${{r}}" fill="none" stroke="${{col}}" stroke-width="4.5" stroke-dasharray="${{dash.toFixed(2)}} ${{circ.toFixed(2)}}" stroke-dashoffset="-${{offset.toFixed(2)}}" transform="rotate(-90 ${{sizePx / 2}} ${{sizePx / 2}})" />`
+        );
+        offset += dash;
+      }}
+      const label = count >= 1000 ? `${{(count / 1000).toFixed(1)}}k` : String(count);
+      return `<div class="plant-cluster-wrap">` +
+        `<svg width="${{sizePx}}" height="${{sizePx}}" viewBox="0 0 ${{sizePx}} ${{sizePx}}" aria-hidden="true">` +
+        `<circle cx="${{sizePx / 2}}" cy="${{sizePx / 2}}" r="${{r - 2}}" fill="rgba(11, 19, 37, 0.92)" />` +
+        segs.join('') +
+        `<text x="${{sizePx / 2}}" y="${{sizePx / 2}}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="${{sizePx >= 42 ? 12.5 : 11}}" font-weight="800">${{label}}</text>` +
+        `</svg></div>`;
+    }}
+
+    function bindPlantPopup(f, layer) {{
+      const p = f.properties || {{}};
+      const color = getFuelColor(p.fuel);
+      layer.bindPopup(`
+        <div style="font-family: inherit;">
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+            <span style="font-size:14px;">⚡</span>
+            <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
+          </div>
+          <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
+            <span style="color:#94a3b8;">Fuel Tech:</span>
+            <span style="color:${{color}}; font-weight:700; text-transform:uppercase;">${{p.fuel}}</span>
+            <span style="color:#94a3b8;">Capacity:</span>
+            <span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}}</span>
+            <span style="color:#94a3b8;">Operator:</span>
+            <span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Independent'}}</span>
+            <span style="color:#94a3b8;">Jurisdiction:</span>
+            <span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
+            <span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
+          </div>
+        </div>
+      `);
+    }}
+
     async function renderPlants() {{
       layers.plants.clearLayers();
       if (!filterState.master.plants || !PLANTS_DATA || !PLANTS_DATA.features) return;
@@ -2039,7 +2719,80 @@ def compile_cloudflare_viewer():
         if (filterState.status !== 'ALL' && p.status !== filterState.status) return false;
         if (!filterState.regions.has(p.state)) return false;
         return true;
-      }});
+      }}).sort((a, b) => (b.properties?.capacity_mw || 0) - (a.properties?.capacity_mw || 0));
+
+      if (filterState.master.clusterPlants && map && map.getZoom() < 7) {{
+        const CELL = 64;
+        const bins = new Map();
+        for (const f of filtered) {{
+          const coords = f.geometry && f.geometry.coordinates;
+          if (!coords) continue;
+          const pt = map.latLngToLayerPoint([coords[1], coords[0]]);
+          const key = `${{Math.floor(pt.x / CELL)}}:${{Math.floor(pt.y / CELL)}}`;
+          if (!bins.has(key)) bins.set(key, []);
+          bins.get(key).push(f);
+        }}
+
+        for (const items of bins.values()) {{
+          if (currentToken !== plantRenderToken) return;
+          if (items.length === 1) {{
+            const f = items[0];
+            const p = f.properties || {{}};
+            const c = f.geometry.coordinates;
+            const radius = Math.max(3.5, Math.min(11.5, Math.sqrt(p.capacity_mw || 0) * 0.30));
+            const baseSt = {{
+              radius: radius,
+              fillColor: getFuelColor(p.fuel),
+              color: 'rgba(255, 255, 255, 0.65)',
+              weight: 0.9,
+              opacity: 0.85,
+              fillOpacity: 0.72
+            }};
+            const mk = L.circleMarker([c[1], c[0]], baseSt);
+            mk._baseStyle = baseSt;
+            bindPlantPopup(f, mk);
+            mk.addTo(layers.plants);
+          }} else {{
+            let sumLat = 0, sumLng = 0, totalMw = 0;
+            const fuelCounts = {{}};
+            const bounds = L.latLngBounds();
+            for (const f of items) {{
+              const c = f.geometry.coordinates;
+              const p = f.properties || {{}};
+              sumLat += c[1];
+              sumLng += c[0];
+              totalMw += (p.capacity_mw || 0);
+              const fk = p.fuel || 'other';
+              fuelCounts[fk] = (fuelCounts[fk] || 0) + 1;
+              bounds.extend([c[1], c[0]]);
+            }}
+            const n = items.length;
+            const sz = n >= 40 ? 46 : (n >= 10 ? 40 : 34);
+            const icon = L.divIcon({{
+              className: 'plant-cluster-icon',
+              html: buildClusterDonutSvg(fuelCounts, n, sz),
+              iconSize: [sz, sz],
+              iconAnchor: [sz / 2, sz / 2]
+            }});
+            const gwText = totalMw >= 1000 ? `${{(totalMw / 1000).toFixed(1)}} GW` : `${{Math.round(totalMw).toLocaleString()}} MW`;
+            const mk = L.marker([sumLat / n, sumLng / n], {{
+              icon: icon,
+              alt: `Cluster of ${{n}} power plants totaling ${{gwText}}`
+            }});
+            mk.bindTooltip(`${{n}} plants • ${{gwText}} — Click to zoom`, {{ direction: 'top', offset: [0, -14] }});
+            mk.on('click', () => {{
+              if (map) {{
+                const dur = animSec(0.8);
+                map.fitBounds(bounds, {{ padding: [55, 55], maxZoom: 9, animate: dur > 0, duration: dur }});
+                announceStatus(`Zoomed into cluster of ${{n}} power plants`);
+              }}
+            }});
+            mk.addTo(layers.plants);
+          }}
+        }}
+        if (activeSpotlight) applyCorridorSpotlight(activeSpotlight);
+        return;
+      }}
 
       const BATCH_SIZE = 350;
       for (let i = 0; i < filtered.length; i += BATCH_SIZE) {{
@@ -2051,41 +2804,22 @@ def compile_cloudflare_viewer():
             const p = f.properties || {{}};
             const mw = p.capacity_mw || 0;
             const color = getFuelColor(p.fuel);
-            const radius = Math.max(3.5, Math.min(16, Math.sqrt(mw) * 0.45));
-
-            const marker = L.circleMarker(latlng, {{
+            const radius = Math.max(3.5, Math.min(11.5, Math.sqrt(mw) * 0.30));
+            const baseSt = {{
               radius: radius,
               fillColor: color,
-              color: '#ffffff',
-              weight: 1,
+              color: 'rgba(255, 255, 255, 0.65)',
+              weight: 0.9,
               opacity: 0.85,
-              fillOpacity: 0.75
-            }});
+              fillOpacity: 0.72
+            }};
+            const marker = L.circleMarker(latlng, baseSt);
+            marker._baseStyle = baseSt;
             f.markerRef = marker;
             return marker;
           }},
           onEachFeature: function(f, layer) {{
-            const p = f.properties || {{}};
-            const color = getFuelColor(p.fuel);
-            layer.bindPopup(`
-              <div style="font-family: inherit;">
-                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-                  <span style="font-size:14px;">⚡</span>
-                  <strong style="font-size:13px; color:#fff;">${{p.name}}</strong>
-                </div>
-                <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
-                  <span style="color:#94a3b8;">Fuel Tech:</span>
-                  <span style="color:${{color}}; font-weight:700; text-transform:uppercase;">${{p.fuel}}</span>
-                  <span style="color:#94a3b8;">Capacity:</span>
-                  <span style="color:#38bdf8; font-weight:700;">${{p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}}</span>
-                  <span style="color:#94a3b8;">Operator:</span>
-                  <span style="color:#f1f5f9; font-weight:600;">${{p.operator || 'Independent'}}</span>
-                  <span style="color:#94a3b8;">Jurisdiction:</span>
-                  <span>${{p.state ? p.state + ', ' : ''}}${{p.country || 'Canada'}}</span>
-                  <span style="color:#10b981; font-weight:700;">● ${{p.status || 'Operating'}}</span>
-                </div>
-              </div>
-            `);
+            bindPlantPopup(f, layer);
           }}
         }}).addTo(layers.plants);
 
@@ -2093,6 +2827,7 @@ def compile_cloudflare_viewer():
           await yieldToMain();
         }}
       }}
+      if (activeSpotlight) applyCorridorSpotlight(activeSpotlight);
     }}
 
     function renderTransmissionLines() {{
@@ -2116,36 +2851,25 @@ def compile_cloudflare_viewer():
       L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
         style: function(f) {{
           const p = f.properties || {{}};
-          const kv = parseInt(p.voltage_kv || 0);
-          let stroke = '#38bdf8';
-          let weight = 3.5;
-
-          if (p.is_hvdc) {{
-            stroke = '#38bdf8';
-            weight = 4.0;
-          }} else if (kv >= 700) {{
-            stroke = '#f472b6'; weight = 5.0; // 735kV / 765kV (Pink / Magenta)
-          }} else if (kv >= 500) {{
-            stroke = '#f97316'; weight = 4.5; // 500kV (Red-Orange)
-          }} else if (kv >= 345) {{
-            stroke = '#f59e0b'; weight = 4.0; // 345-400kV (Amber)
-          }} else if (kv >= 200) {{
-            stroke = '#84cc16'; weight = 3.5; // 200-260kV (Yellow-Green)
-          }} else {{
-            stroke = '#06b6d4'; weight = 2.8; // 115-138kV (Cyan)
-          }}
-
+          const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
           return {{
-            color: stroke,
-            weight: weight,
-            opacity: 0.95,
-            dashArray: p.is_hvdc ? '8, 6' : null,
+            color: st.color,
+            weight: st.weight,
+            opacity: 0.88,
+            dashArray: st.dashArray,
             lineCap: 'round',
             lineJoin: 'round'
           }};
         }},
         onEachFeature: function(f, layer) {{
           const p = f.properties || {{}};
+          const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
+          layer._baseStyle = {{
+            color: st.color,
+            weight: st.weight,
+            opacity: 0.88,
+            dashArray: st.dashArray
+          }};
           layer.bindPopup(`
             <div style="font-family: inherit;">
               <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2184,25 +2908,26 @@ def compile_cloudflare_viewer():
       L.geoJSON({{ type: 'FeatureCollection', features: filtered }}, {{
         pointToLayer: function(f, latlng) {{
           const p = f.properties || {{}};
-          const kv = parseInt(p.voltage_kv || 230);
-          let col = '#84cc16';
-          if (kv >= 700) col = '#f472b6';
-          else if (kv >= 500) col = '#f97316';
-          else if (kv >= 345) col = '#f59e0b';
-          else if (kv >= 200) col = '#84cc16';
-          else col = '#06b6d4';
+          const col = getVoltageStyle(parseInt(p.voltage_kv || 230), false).color;
 
           const icon = L.divIcon({{
             className: 'custom-sub-icon',
-            html: `<div class="sub-diamond-shape" style="background:${{col}}; box-shadow:0 0 8px ${{col}};" title="${{p.name}} (${{p.voltage_kv}} kV)"></div>`,
-            iconSize: [14, 14],
-            iconAnchor: [7, 7]
+            html: `<div class="sub-diamond-wrap" title="${{p.name}} (${{p.voltage_kv}} kV)"><div class="sub-diamond-shape" style="background:${{col}}; box-shadow:0 0 8px ${{col}};"></div></div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
           }});
 
           return L.marker(latlng, {{ icon: icon }});
         }},
         onEachFeature: function(f, layer) {{
           const p = f.properties || {{}};
+          const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
+          layer._baseStyle = {{
+            color: st.color,
+            weight: st.weight,
+            opacity: 0.88,
+            dashArray: st.dashArray
+          }};
           layer.bindPopup(`
             <div style="font-family: inherit;">
               <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2240,13 +2965,20 @@ def compile_cloudflare_viewer():
           const icon = L.divIcon({{
             className: 'custom-dc-icon',
             html: `<div class="dc-node-box" title="${{p.name}} (${{mw}} MW)">🖥️</div>`,
-            iconSize: [22, 22],
-            iconAnchor: [11, 11]
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
           }});
           return L.marker(latlng, {{ icon: icon }});
         }},
         onEachFeature: function(f, layer) {{
           const p = f.properties || {{}};
+          const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
+          layer._baseStyle = {{
+            color: st.color,
+            weight: st.weight,
+            opacity: 0.88,
+            dashArray: st.dashArray
+          }};
           layer.bindPopup(`
             <div style="font-family: inherit;">
               <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2278,15 +3010,22 @@ def compile_cloudflare_viewer():
           style: function(f) {{
             const p = f.properties || {{}};
             return {{
-              color: p.stroke || '#f59e0b',
-              weight: p.stroke_width || 4.0,
-              opacity: 0.95,
+              color: '#10b981',
+              weight: p.stroke_width || 3.6,
+              opacity: 0.9,
+              dashArray: '10, 6',
               lineCap: 'round',
               lineJoin: 'round'
             }};
           }},
           onEachFeature: function(f, layer) {{
             const p = f.properties || {{}};
+            layer._baseStyle = {{
+              color: '#10b981',
+              weight: p.stroke_width || 3.6,
+              opacity: 0.9,
+              dashArray: '10, 6'
+            }};
             layer.bindPopup(`
               <div style="font-family: inherit;">
                 <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2309,17 +3048,26 @@ def compile_cloudflare_viewer():
         L.geoJSON({{ type: 'FeatureCollection', features: hubs }}, {{
           pointToLayer: function(f, latlng) {{
             const p = f.properties || {{}};
-            return L.circleMarker(latlng, {{
+            const baseSt = {{
               radius: p.marker_size === 'large' ? 8 : 6,
-              fillColor: p.marker_color || '#eab308',
+              fillColor: '#34d399',
               color: '#ffffff',
-              weight: 2,
-              opacity: 1,
+              weight: 1.5,
+              opacity: 0.95,
               fillOpacity: 0.85
-            }});
+            }};
+            const mk = L.circleMarker(latlng, baseSt);
+            mk._baseStyle = baseSt;
+            return mk;
           }},
           onEachFeature: function(f, layer) {{
             const p = f.properties || {{}};
+            layer._baseStyle = {{
+              color: '#10b981',
+              weight: p.stroke_width || 3.6,
+              opacity: 0.9,
+              dashArray: '10, 6'
+            }};
             layer.bindPopup(`
               <div style="font-family: inherit;">
                 <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2342,8 +3090,10 @@ def compile_cloudflare_viewer():
     function toggleLiveHifldSwitch(el) {{
       filterState.master.liveHifld = !filterState.master.liveHifld;
       el.classList.toggle('active', filterState.master.liveHifld);
+      el.setAttribute('aria-pressed', String(filterState.master.liveHifld));
       el.querySelector('span:last-child').textContent = filterState.master.liveHifld ? 'ON' : 'OFF';
       toggleLiveHifld(filterState.master.liveHifld);
+      announceStatus(`Live ArcGIS Grid ${{filterState.master.liveHifld ? 'enabled' : 'disabled'}}`);
     }}
 
     function toggleLiveHifld(active) {{
@@ -2355,15 +3105,8 @@ def compile_cloudflare_viewer():
               url: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0',
               minZoom: 8,
               style: function(f) {{
-                const kv = parseInt(f.properties?.VOLTAGE || 0);
-                let stroke = '#38bdf8';
-                let weight = 2.5;
-                if (kv >= 700) {{ stroke = '#f472b6'; weight = 4.0; }}
-                else if (kv >= 500) {{ stroke = '#f97316'; weight = 3.5; }}
-                else if (kv >= 345) {{ stroke = '#f59e0b'; weight = 3.0; }}
-                else if (kv >= 200) {{ stroke = '#84cc16'; weight = 2.5; }}
-                else {{ stroke = '#06b6d4'; weight = 2.0; }}
-                return {{ color: stroke, weight: weight, opacity: 0.85 }};
+                const st = getVoltageStyle(parseInt(f.properties?.VOLTAGE || 0), false);
+                return {{ color: st.color, weight: Math.max(2.0, st.weight - 0.8), opacity: 0.82 }};
               }}
             }});
             liveHifldLayer.bindPopup(function(layer) {{
@@ -2472,31 +3215,42 @@ def compile_cloudflare_viewer():
     function toggleMasterLayer(layerKey, el) {{
       filterState.master[layerKey] = !filterState.master[layerKey];
       el.classList.toggle('active', filterState.master[layerKey]);
+      el.setAttribute('aria-pressed', String(filterState.master[layerKey]));
       el.querySelector('span:last-child').textContent = filterState.master[layerKey] ? 'ON' : 'OFF';
       renderAllLayers();
+      announceStatus(`Layer ${{layerKey}} ${{filterState.master[layerKey] ? 'shown' : 'hidden'}}`);
     }}
 
     function toggleFuel(fuelKey, el) {{
       filterState.fuels[fuelKey] = !filterState.fuels[fuelKey];
       el.classList.toggle('active', filterState.fuels[fuelKey]);
+      el.setAttribute('aria-pressed', String(filterState.fuels[fuelKey]));
       renderPlants();
       updateDynamicKPIs();
+      announceStatus(`Fuel filter ${{fuelKey}} ${{filterState.fuels[fuelKey] ? 'enabled' : 'disabled'}}`);
     }}
 
     function setAllFuels(enable) {{
       for (const k of Object.keys(filterState.fuels)) {{
         filterState.fuels[k] = enable;
       }}
-      document.querySelectorAll('.fuel-chip').forEach(c => c.classList.toggle('active', enable));
+      document.querySelectorAll('.fuel-chip').forEach(c => {{
+        c.classList.toggle('active', enable);
+        c.setAttribute('aria-pressed', String(enable));
+      }});
       renderPlants();
       updateDynamicKPIs();
+      announceStatus(enable ? 'All fuels enabled' : 'All fuels cleared');
     }}
 
     let mwRafId = null;
     function handleMWSlider(val) {{
       filterState.minMW = parseInt(val, 10);
       document.getElementById('mw-slider-val').textContent = val == 0 ? '≥ 0 MW (All)' : `≥ ${{parseInt(val).toLocaleString()}} MW`;
-      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.mw-preset-btn').forEach(b => {{
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      }});
       if (mwRafId) cancelAnimationFrame(mwRafId);
       mwRafId = requestAnimationFrame(() => {{
         renderPlants();
@@ -2509,15 +3263,23 @@ def compile_cloudflare_viewer():
       filterState.minMW = val;
       document.getElementById('mw-slider').value = val;
       document.getElementById('mw-slider-val').textContent = val == 0 ? '≥ 0 MW (All)' : `≥ ${{val.toLocaleString()}} MW`;
-      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
+      document.querySelectorAll('.mw-preset-btn').forEach(b => {{
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      }});
+      if (btn) {{
+        btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
+      }}
       renderPlants();
       updateDynamicKPIs();
+      announceStatus(`Minimum capacity set to ${{val}} MW`);
     }}
 
     function toggleVoltage(voltClass, el) {{
       filterState.voltages[voltClass] = !filterState.voltages[voltClass];
       el.classList.toggle('active', filterState.voltages[voltClass]);
+      el.setAttribute('aria-pressed', String(filterState.voltages[voltClass]));
       renderTransmissionLines();
       renderSubstations();
       updateDynamicKPIs();
@@ -2527,7 +3289,10 @@ def compile_cloudflare_viewer():
       for (const k of Object.keys(filterState.voltages)) {{
         filterState.voltages[k] = enable;
       }}
-      document.querySelectorAll('.volt-pill').forEach(el => el.classList.toggle('active', enable));
+      document.querySelectorAll('.volt-pill').forEach(el => {{
+        el.classList.toggle('active', enable);
+        el.setAttribute('aria-pressed', String(enable));
+      }});
       renderTransmissionLines();
       renderSubstations();
       updateDynamicKPIs();
@@ -2535,53 +3300,71 @@ def compile_cloudflare_viewer():
 
     function setCountryFilter(country) {{
       filterState.country = country;
-      document.getElementById('btn-country-all').classList.toggle('active', country === 'ALL');
-      document.getElementById('btn-country-ca').classList.toggle('active', country === 'Canada');
-      document.getElementById('btn-country-us').classList.toggle('active', country === 'US');
+      const states = [['btn-country-all', country === 'ALL'], ['btn-country-ca', country === 'Canada'], ['btn-country-us', country === 'US']];
+      for (const [id, act] of states) {{
+        const el = document.getElementById(id);
+        if (el) {{
+          el.classList.toggle('active', act);
+          el.setAttribute('aria-pressed', String(act));
+        }}
+      }}
       renderPlants();
       renderSubstations();
       renderDatacenters();
       updateDynamicKPIs();
+      announceStatus(`Jurisdiction filter set to ${{country}}`);
     }}
 
     function setStatusFilter(status) {{
       filterState.status = status;
-      document.getElementById('btn-status-all').classList.toggle('active', status === 'ALL');
-      document.getElementById('btn-status-op').classList.toggle('active', status === 'operating');
-      document.getElementById('btn-status-plan').classList.toggle('active', status === 'planned');
+      const states = [['btn-status-all', status === 'ALL'], ['btn-status-op', status === 'operating'], ['btn-status-plan', status === 'planned']];
+      for (const [id, act] of states) {{
+        const el = document.getElementById(id);
+        if (el) {{
+          el.classList.toggle('active', act);
+          el.setAttribute('aria-pressed', String(act));
+        }}
+      }}
       renderPlants();
       updateDynamicKPIs();
+      announceStatus(`Operating status filter set to ${{status}}`);
     }}
 
     function toggleRegion(regionCode, el) {{
       if (filterState.regions.has(regionCode)) {{
         filterState.regions.delete(regionCode);
         el.classList.remove('active');
+        el.setAttribute('aria-pressed', 'false');
       }} else {{
         filterState.regions.add(regionCode);
         el.classList.add('active');
+        el.setAttribute('aria-pressed', 'true');
       }}
       renderPlants();
       updateDynamicKPIs();
+      updateRegionSummary();
     }}
 
     function setAllRegions(enable) {{
-      document.querySelectorAll('.region-pill').forEach(p => {{
+      document.querySelectorAll('#region-pills-container .region-pill').forEach(p => {{
         const r = p.textContent.trim();
         if (enable) {{
           filterState.regions.add(r);
           p.classList.add('active');
+          p.setAttribute('aria-pressed', 'true');
         }} else {{
           filterState.regions.delete(r);
           p.classList.remove('active');
+          p.setAttribute('aria-pressed', 'false');
         }}
       }});
       renderPlants();
       updateDynamicKPIs();
+      updateRegionSummary();
     }}
 
     function resetAllFilters() {{
-      filterState.master = {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false }};
+      filterState.master = {{ plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false, clusterPlants: true }};
       filterState.fuels = {{ nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true }};
       filterState.minMW = 0;
       filterState.voltages = {{ '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true }};
@@ -2589,25 +3372,140 @@ def compile_cloudflare_viewer():
       filterState.status = 'ALL';
 
       document.querySelectorAll('.infra-toggle').forEach(el => {{
-        if (el.id === 'sw-live-hifld') {{
-          el.classList.remove('active');
-          el.querySelector('span:last-child').textContent = 'OFF';
-          toggleLiveHifld(false);
-        }} else {{
-          el.classList.add('active');
-          el.querySelector('span:last-child').textContent = 'ON';
-        }}
+        const on = el.id !== 'sw-live-hifld';
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-pressed', String(on));
+        el.querySelector('span:last-child').textContent = on ? 'ON' : 'OFF';
+        if (el.id === 'sw-live-hifld' && !on) toggleLiveHifld(false);
       }});
-      document.querySelectorAll('.fuel-chip').forEach(el => el.classList.add('active'));
+      document.querySelectorAll('.fuel-chip').forEach(el => {{
+        el.classList.add('active');
+        el.setAttribute('aria-pressed', 'true');
+      }});
+      const ds = document.getElementById('drawer-search');
+      if (ds) ds.value = '';
+      const rs = document.getElementById('region-search');
+      if (rs) rs.value = '';
+      filterRegionPills('');
+      const dsr = document.getElementById('drawer-search-results');
+      if (dsr) {{ dsr.style.display = 'none'; dsr.innerHTML = ''; }}
       document.getElementById('mw-slider').value = 0;
       document.getElementById('mw-slider-val').textContent = '≥ 0 MW (All)';
-      document.querySelectorAll('.mw-preset-btn').forEach(b => b.classList.remove('active'));
-      document.querySelector('.mw-preset-btn:first-child').classList.add('active');
-      document.querySelectorAll('.volt-pill').forEach(el => el.classList.add('active'));
+      document.querySelectorAll('.mw-preset-btn').forEach((b, idx) => {{
+        b.classList.toggle('active', idx === 0);
+        b.setAttribute('aria-pressed', String(idx === 0));
+      }});
+      document.querySelectorAll('.volt-pill').forEach(el => {{
+        el.classList.add('active');
+        el.setAttribute('aria-pressed', 'true');
+      }});
       setCountryFilter('ALL');
       setStatusFilter('ALL');
       setAllRegions(true);
+      clearCorridorSpotlight();
       renderAllLayers();
+    }}
+
+    function _walkGroup(group, fn) {{
+      if (!group || typeof group.eachLayer !== 'function') return;
+      group.eachLayer(layer => {{
+        if (typeof layer.eachLayer === 'function') layer.eachLayer(fn);
+        else fn(layer);
+      }});
+    }}
+
+    function _layerInBox(layer, box) {{
+      if (typeof layer.getLatLng === 'function') return box.contains(layer.getLatLng());
+      if (typeof layer.getBounds === 'function') return box.intersects(layer.getBounds());
+      return false;
+    }}
+
+    function applyCorridorSpotlight(key) {{
+      if (!map || !key || key === 'macro') {{
+        clearCorridorSpotlight();
+        return;
+      }}
+      const cfg = CORRIDOR_SPOTLIGHTS[key];
+      if (!cfg) return;
+      activeSpotlight = key;
+      const isEnb = cfg.mode === 'enbridge';
+      const box = cfg.bounds ? L.latLngBounds(cfg.bounds) : null;
+
+      _walkGroup(layers.enbridgeLines, l => {{
+        const st = l._baseStyle || {{ opacity: 0.9, weight: 3.6 }};
+        if (l.setStyle) l.setStyle({{ opacity: isEnb ? 1 : 0.14, weight: isEnb ? st.weight + 1.4 : st.weight }});
+      }});
+      _walkGroup(layers.enbridgeHubs, l => {{
+        const st = l._baseStyle || {{ opacity: 0.95, fillOpacity: 0.85 }};
+        if (l.setStyle) l.setStyle({{ opacity: isEnb ? 1 : 0.14, fillOpacity: isEnb ? 0.95 : 0.14 }});
+      }});
+      _walkGroup(layers.lines, l => {{
+        const st = l._baseStyle || {{ opacity: 0.88, weight: 3.2 }};
+        const hit = !isEnb && box && _layerInBox(l, box);
+        if (l.setStyle) l.setStyle({{ opacity: hit ? 1 : 0.12, weight: hit ? st.weight + 1.0 : st.weight }});
+      }});
+      _walkGroup(layers.plants, l => {{
+        const hit = !isEnb && box && _layerInBox(l, box);
+        if (l.setStyle) {{
+          l.setStyle({{ opacity: hit ? 0.95 : 0.14, fillOpacity: hit ? 0.85 : 0.12 }});
+        }} else if (l.setOpacity) {{
+          l.setOpacity(hit ? 1 : 0.18);
+        }}
+      }});
+      _walkGroup(layers.substations, l => {{
+        const hit = !isEnb && box && _layerInBox(l, box);
+        if (l.setOpacity) l.setOpacity(hit ? 1 : 0.18);
+      }});
+      _walkGroup(layers.datacenters, l => {{
+        const hit = !isEnb && box && _layerInBox(l, box);
+        if (l.setOpacity) l.setOpacity(hit ? 1 : 0.18);
+      }});
+    }}
+
+    function clearCorridorSpotlight() {{
+      if (!activeSpotlight && !map) return;
+      activeSpotlight = null;
+      _walkGroup(layers.enbridgeLines, l => {{
+        const st = l._baseStyle || {{ opacity: 0.9, weight: 3.6 }};
+        if (l.setStyle) l.setStyle({{ opacity: st.opacity, weight: st.weight }});
+      }});
+      _walkGroup(layers.enbridgeHubs, l => {{
+        const st = l._baseStyle || {{ opacity: 0.95, fillOpacity: 0.85 }};
+        if (l.setStyle) l.setStyle({{ opacity: st.opacity, fillOpacity: st.fillOpacity }});
+      }});
+      _walkGroup(layers.lines, l => {{
+        const st = l._baseStyle || {{ opacity: 0.88, weight: 3.2 }};
+        if (l.setStyle) l.setStyle({{ opacity: st.opacity, weight: st.weight }});
+      }});
+      _walkGroup(layers.plants, l => {{
+        if (l.setStyle) {{
+          const st = l._baseStyle || {{ opacity: 0.85, fillOpacity: 0.72 }};
+          l.setStyle({{ opacity: st.opacity, fillOpacity: st.fillOpacity }});
+        }} else if (l.setOpacity) {{
+          l.setOpacity(1);
+        }}
+      }});
+      _walkGroup(layers.substations, l => {{
+        if (l.setOpacity) l.setOpacity(1);
+      }});
+      _walkGroup(layers.datacenters, l => {{
+        if (l.setOpacity) l.setOpacity(1);
+      }});
+    }}
+
+    function resetViewAndFilters() {{
+      resetAllFilters();
+      document.querySelectorAll('.pierre-pill').forEach(b => b.classList.remove('active'));
+      const macroPill = document.getElementById('pill-macro');
+      if (macroPill) macroPill.classList.add('active');
+      if (map) {{
+        const dur = animSec(1.1);
+        map.flyTo([CORRIDOR_PRESETS.macro.lat, CORRIDOR_PRESETS.macro.lng], CORRIDOR_PRESETS.macro.zoom, {{
+          animate: dur > 0,
+          duration: dur
+        }});
+      }}
+      announceStatus('All filters and map view reset to default North American macro view');
     }}
 
     // =========================================================================
@@ -2695,20 +3593,21 @@ def compile_cloudflare_viewer():
 
       panel.style.display = 'block';
       panel.innerHTML = matches.map(m => `
-        <div class="search-item" onclick="zoomToFacility(${{m.latlng[0]}}, ${{m.latlng[1]}})">
-          <div>
-            <strong style="color:#fff;">${{m.name}}</strong>
-            <div style="font-size:9.5px; color:#94a3b8;">${{m.detail}}</div>
-          </div>
-          <span style="color:var(--cyan); font-size:11px;">➔</span>
-        </div>
+        <button type="button" class="search-item" onclick="zoomToFacility(${{m.latlng[0]}}, ${{m.latlng[1]}})">
+          <span>
+            <strong style="color:#fff; display:block;">${{m.name}}</strong>
+            <span style="font-size:11px; color:#cbd5e1; display:block;">${{m.detail}}</span>
+          </span>
+          <span style="color:var(--cyan); font-size:12px;" aria-hidden="true">➔</span>
+        </button>
       `).join('');
     }}
 
     function zoomToFacility(lat, lng) {{
       document.getElementById('drawer-search-results').style.display = 'none';
       if (map) {{
-        map.flyTo([lat, lng], 11, {{ duration: 1.2 }});
+        const dur = animSec(1.2);
+        map.flyTo([lat, lng], 11, {{ animate: dur > 0, duration: dur }});
       }}
     }}
 
@@ -2721,8 +3620,10 @@ def compile_cloudflare_viewer():
 
       const preset = CORRIDOR_PRESETS[corridorKey];
       if (preset && map) {{
+        const dur = animSec(1.4);
         map.flyTo([preset.lat, preset.lng], preset.zoom, {{
-          duration: 1.4,
+          animate: dur > 0,
+          duration: dur,
           easeLinearity: 0.25
         }});
       }}
