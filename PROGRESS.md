@@ -22,6 +22,7 @@
 - **Low-Zoom Fuel-Donut Clustering:** Pure-JS `64px` grid clustering for `zoom < 7` (`#sw-cluster`, `34–46px` interactive SVG badges showing proportional fuel mix & plant counts, MW/GW hover tooltip, and click `fitBounds` zoom-in).
 - **Accessible 3-Tab Drawer (`Layers` · `Filters` · `Regions`):** Built with `focusgroup="tablist nomemory"`, `aria-selected`, roving `tabindex` + `focusgroupstart`, `hidden="until-found"` + `beforematch`, live `#region-summary`, and `<label>`-linked `#region-search`.
 - **Corridor Hover/Focus Spotlight:** Added `applyCorridorSpotlight` / `clearCorridorSpotlight` to dim out-of-corridor map features when hovering or focusing `.pierre-pill` corridor selectors.
+- **Default Satellite Hybrid Basemap:** Set **Satellite Hybrid** (`World_Imagery` + `World_Boundaries_and_Places` on `labelsPane`) as the default basemap on initial open.
 - **Verification & Live Deployment:** Audited via headless Chromium across `1920×1080` and `1280×800` viewports (`0` unlabeled controls across all 3 tabs, `0` targets `< 24×24px`, `0` dock pill overlap, `0` console/page errors) and deployed live to Cloudflare Pages (`https://dd2edfba.pierre-power-scraper.pages.dev` / `https://pierrepowerscraper.ca`).
 
 ## Optional Next Ideas

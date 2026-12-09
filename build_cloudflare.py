@@ -1898,8 +1898,8 @@ def compile_cloudflare_viewer():
         <div id="drawer-search-results"></div>
 
         <div class="basemap-switcher-row" style="margin-top:6px;" role="group" aria-label="Basemap selection">
-          <button type="button" class="bm-btn active" id="bm-dark" aria-pressed="true" onclick="switchBasemap('dark')">🌑 Esri Dark Grid</button>
-          <button type="button" class="bm-btn" id="bm-sat" aria-pressed="false" onclick="switchBasemap('sat')">🛰️ Satellite Hybrid</button>
+          <button type="button" class="bm-btn" id="bm-dark" aria-pressed="false" onclick="switchBasemap('dark')">🌑 Esri Dark Grid</button>
+          <button type="button" class="bm-btn active" id="bm-sat" aria-pressed="true" onclick="switchBasemap('sat')">🛰️ Satellite Hybrid</button>
           <button type="button" class="bm-btn" id="bm-osm" aria-pressed="false" onclick="switchBasemap('osm')">🗺️ OSM Topo</button>
         </div>
       </div>
@@ -2286,7 +2286,7 @@ def compile_cloudflare_viewer():
     // =========================================================================
     let map = null;
     let basemapGroups = {{}};
-    let activeBasemap = 'dark';
+    let activeBasemap = 'sat';
     let liveHifldLayer = null;
 
     let layers = {{
@@ -2424,7 +2424,7 @@ def compile_cloudflare_viewer():
         }})
       ]);
 
-      basemapGroups['dark'].addTo(map);
+      basemapGroups['sat'].addTo(map);
 
       // Initialize Layer Groups
       layers.plants = L.layerGroup().addTo(map);
