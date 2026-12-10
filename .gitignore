@@ -35,3 +35,16 @@ data/raw/
 data/*.log
 data/*.txt
 data/*.ps1
+
+# Cloudflare Worker local state, generated seed SQL & QC artifacts
+cloudflare_worker/.wrangler/
+cloudflare_worker/node_modules/
+cloudflare_worker/scripts/seed.sql
+cloudflare_worker/qc_*.png
+
+# Video studio rendered media, temp audio/sessions & receipts
+video_studio/**/tmp/
+video_studio/**/captures/
+video_studio/**/qc/
+video_studio/**/*.mp4
+video_studio/**/email_dispatch_receipt*.json

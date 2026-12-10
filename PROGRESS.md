@@ -25,6 +25,13 @@
 - **Default Satellite Hybrid Basemap:** Set **Satellite Hybrid** (`World_Imagery` + `World_Boundaries_and_Places` on `labelsPane`) as the default basemap on initial open.
 - **Verification & Live Deployment:** Audited via headless Chromium across `1920×1080` and `1280×800` viewports (`0` unlabeled controls across all 3 tabs, `0` targets `< 24×24px`, `0` dock pill overlap, `0` console/page errors) and deployed live to Cloudflare Pages (`https://dd2edfba.pierre-power-scraper.pages.dev` / `https://pierrepowerscraper.ca`).
 
+### Pass 3 — Native Cloudflare Worker Backend, Server PIN Auth, Official Site Links, Swarm API & 16:9 Walkthrough
+- **Worker & D1 Database (`cloudflare_worker/`):** Provisioned D1 `power-scraper-db` and deployed `power-scraper-worker` (`https://power-scraper-worker.engpierre.workers.dev`) with compacted schema (`plants`: `1,876` rows, `enrichment`: `190` HV lines / `43` substations / `30` datacenters, `enbridge`: `14` corridors).
+- **Daily IESO Telemetry & Workers AI Brief:** Added `15 11 * * *` cron fetching `PUB_Demand.csv` and `PUB_IntertieScheduleFlow.xml` (`14` intertie zones), paired with `@cf/zai-org/glm-4.7-flash` Daily Grid Brief + 72h D1 fallback.
+- **Workers Static Assets & Server-Side PIN Auth:** Decoupled `cloudflare_worker/public/index.html` (`367.5 KB`, zero baked datasets or PIN hashes) behind `ps_session` HMAC-SHA256 cookie auth (`POST /api/auth`, `POST /api/logout`, protected `GET /api/snapshot`, public `GET /api/health`), Live IESO + Daily Grid Brief card, and 4-button popup bar (`Satellite`, `Street View`, `Official Site` 3-tier operator waterfall, `OSM`) across plants, substations, datacenters, and Enbridge corridors.
+- **Swarm Ingest API (`0002_swarm_scores.sql`):** Added Bearer-protected `POST /api/admin/ingest`, `GET /api/snapshot` `swarm_scores` array, `GET /api/health` `swarm_scores_count`, and local push helper `cloudflare_worker/scripts/push_swarm_scores.py`.
+- **16:9 Team Walkthrough Pipeline (`video_studio/team_walkthrough/`):** Added `render_walkthrough.py` (2x High-DPI Playwright captures, sequential `cuda:1` voice-clone TTS + MuseTalk speech-gated `170x170` upper-right avatar, lower-third subtitles, 1080p FFmpeg export) and `send_walkthrough_email.py`.
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis
