@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""Compact D1 seeder for Pierre's Power Scraper Cloudflare Worker."""
+"""Compact D1 seeder for Pierre's Power Scraper Cloudflare Worker.
 
+Fixes multi-unit station aggregation, attaches equity owners/tickers separate from operator,
+unpacks grid_layers blobs into indexed normalized tables, and ingests TC Canadian Mainline
+upstream gas corridors alongside Enbridge distribution corridors.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
 from datetime import datetime, timezone
+import hashlib
 import json
+import math
 from pathlib import Path
+import re
 import sqlite3
 
 WORKER_DIR = Path(__file__).resolve().parent.parent
@@ -11,11 +22,16 @@ DATA_DIR = WORKER_DIR.parent / "data"
 RAW_SNAPSHOT = DATA_DIR / "raw" / "qc_to_ny_(chpe)_20261031_193549.json"
 ENRICHMENT_JSON = DATA_DIR / "cache" / "na_grid_enrichment.json"
 ENBRIDGE_GEOJSON = DATA_DIR / "enbridge_corridors.geojson"
-SCHEMA_SQL = WORKER_DIR / "migrations" / "0001_init.sql"
+TC_MAINLINE_GEOJSON = Path(__file__).resolve().parent / "tc_mainline.geojson"
+
+MIGRATIONS = [
+    WORKER_DIR / "migrations" / "0001_init.sql",
+    WORKER_DIR / "migrations" / "0002_swarm_scores.sql",
+    WORKER_DIR / "migrations" / "0003_normalized_assets_and_gas.sql",
+]
 SEED_SQL = Path(__file__).resolve().parent / "seed.sql"
 
-MAX_STMT_BYTES = 45_000
-GRID_CHUNK_CHARS = 32_000
+MAX_STMT_BYTES = 44_000
 
 PROVINCE_MAP = {
     "quebec": "QC", "québec": "QC", "qc": "QC",
@@ -28,6 +44,103 @@ PROVINCE_MAP = {
     "nova scotia": "NS", "ns": "NS",
     "newfoundland and labrador": "NL", "newfoundland": "NL", "nl": "NL",
     "prince edward island": "PE", "pe": "PE",
+}
+
+# (substring_regex, display_owner, ticker_csv)
+EQUITY_PATTERNS: list[tuple[str, str, str]] = [
+    (r"\btc energy\b|\btranscanada\b", "TC Energy Corp.", "TRP.TO,TRP"),
+    (r"\benbridge\b", "Enbridge Inc.", "ENB.TO,ENB"),
+    (r"\bcapital power\b", "Capital Power Corp.", "CPX.TO"),
+    (r"\btransalta\b", "TransAlta Corp.", "TA.TO,TAC"),
+    (r"\bhydro one\b", "Hydro One Ltd.", "H.TO"),
+    (r"\bbrookfield renewable\b|\bbrp\b", "Brookfield Renewable Partners L.P.", "BEP-UN.TO,BEP"),
+    (r"\bboralex\b", "Boralex Inc.", "BLX.TO"),
+    (r"\binnergex\b", "Innergex Renewable Energy Inc.", "INE.TO"),
+    (r"\bnorthland power\b", "Northland Power Inc.", "NPI.TO"),
+    (r"\bemera\b|\bnova scotia power\b", "Emera Inc.", "EMA.TO"),
+    (r"\bfortis\b|\bnewfoundland power\b|\bfortisbc\b|\bfortisontario\b|\bfortisalberta\b", "Fortis Inc.", "FTS.TO,FTS"),
+    (r"\balgonquin\b|\bliberty utilities\b", "Algonquin Power & Utilities Corp.", "AQN.TO,AQN"),
+    (r"\bcu inc\b|\batco\b|\bcanadian utilities\b", "Canadian Utilities Ltd. / ATCO", "CU.TO,ACO-X.TO"),
+    (r"\bconstellation\b", "Constellation Energy Corp.", "CEG"),
+    (r"\bvistra\b", "Vistra Corp.", "VST"),
+    (r"\bnextera\b|\bflorida power\b", "NextEra Energy Inc.", "NEE"),
+    (r"\bduke energy\b", "Duke Energy Corp.", "DUK"),
+    (r"\bdominion energy\b", "Dominion Energy Inc.", "D"),
+    (r"\bconsolidated edison\b|\bcon ed\b|\bconed\b", "Consolidated Edison Inc.", "ED"),
+    (r"\bnational grid\b|\bniagara mohawk\b", "National Grid plc", "NGG"),
+    (r"\beversource\b", "Eversource Energy", "ES"),
+    (r"\bpseg\b|\bpublic service enterprise\b", "Public Service Enterprise Group Inc.", "PEG"),
+    (r"\bnrg energy\b", "NRG Energy Inc.", "NRG"),
+    (r"\bentergy\b", "Entergy Corp.", "ETR"),
+    (r"\bexelon\b|\bcomed\b|\bpeco\b", "Exelon Corp.", "EXC"),
+    (r"\bamerican electric power\b|\baep\b", "American Electric Power Co.", "AEP"),
+    (r"\bdte\b", "DTE Energy Co.", "DTE"),
+    (r"\bcms energy\b|\bconsumers energy\b", "CMS Energy Corp.", "CMS"),
+    (r"\bxcel energy\b", "Xcel Energy Inc.", "XEL"),
+    (r"\bwec energy\b|\bwisconsin electric\b", "WEC Energy Group Inc.", "WEC"),
+    (r"\bsouthern company\b|\bgeorgia power\b", "The Southern Company", "SO"),
+    (r"\bppl\b", "PPL Corp.", "PPL"),
+    (r"\bwilliams\b", "The Williams Companies Inc.", "WMB"),
+    (r"\bnational fuel\b|\bempire pipeline\b", "National Fuel Gas Co.", "NFG"),
+    (r"\bberkshire hathaway\b|\bmidamerican\b|\bpacificorp\b", "Berkshire Hathaway Energy", "BRK-B"),
+    (r"\bavangrid\b|\biberdrola\b", "Iberdrola S.A.", "IBE.MC"),
+    (r"\binvenergy\b", "Invenergy / Blackstone Infrastructure", ""),
+    (r"\bmitsui\b", "Mitsui & Co. Ltd.", "8031.T"),
+    (r"\bamazon\b|\baws\b", "Amazon.com Inc.", "AMZN"),
+    (r"\bmicrosoft\b|\bazure\b", "Microsoft Corp.", "MSFT"),
+    (r"\bgoogle\b|\balphabet\b", "Alphabet Inc.", "GOOGL"),
+    (r"\bmeta\b|\bfacebook\b", "Meta Platforms Inc.", "META"),
+    (r"\bequinix\b", "Equinix Inc.", "EQIX"),
+    (r"\bdigital realty\b", "Digital Realty Trust Inc.", "DLR"),
+    (r"\boracle\b", "Oracle Corp.", "ORCL"),
+    (r"\bhydro[- ]?qu[eé]bec\b", "Hydro-Québec (Crown)", ""),
+    (r"\bontario power generation\b|\batura power\b", "Ontario Power Generation Inc. (Crown)", ""),
+    (r"\bmanitoba hydro\b", "Manitoba Hydro (Crown)", ""),
+    (r"\bsaskatchewan power\b|\bsaskpower\b", "SaskPower (Crown)", ""),
+    (r"\bbc hydro\b", "BC Hydro (Crown)", ""),
+    (r"\bnb power\b|\bnew brunswick power\b", "NB Power (Crown)", ""),
+    (r"\bnew york power authority\b|\bnypa\b", "New York Power Authority (Public)", ""),
+]
+
+# Explicit multi-unit station capability & JV equity overrides
+STATION_OVERRIDES: dict[tuple[str, str], dict] = {
+    ("bruce nuclear power plant", "ON"): {
+        "mw": 6550.0,
+        "unit_count": 8,
+        "status": "operating",
+        "owners": "TC Energy (~48.4%), OMERS (~48.4%), Power Workers' Union & Society of United Professionals (~3.2%)",
+        "tickers": "TRP.TO,TRP",
+        "notes": "8 CANDU units (~6,550 MW peak site capability; Units 3 & 4 under active Major Component Replacement refurbishment)",
+    },
+    ("darlington nuclear power plant", "ON"): {
+        "unit_count": 4,
+        "owners": "Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "4 CANDU units (3,736 MW gross / ~3,512 MW net)",
+    },
+    ("pickering nuclear power plant", "ON"): {
+        "mw": 2064.0,
+        "unit_count": 4,
+        "status": "refurbishment",
+        "owners": "Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "Pickering A (Units 1-4) permanently retired in safe storage; Pickering B (Units 5-8, 2,064 MW) offline entering refurbishment",
+    },
+    ("lennox generating station", "ON"): {
+        "owners": "Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "4 oil/natural-gas peaking units (2,100 MW total)",
+    },
+    ("greenfield energy centre", "ON"): {
+        "owners": "Mitsui & Co. (50%), Calpine Corp. (50%)",
+        "tickers": "8031.T",
+        "notes": "1,038 MW combined-cycle gas plant supplied from Dawn Hub corridor",
+    },
+    ("st. clair energy centre", "ON"): {
+        "owners": "Invenergy Services / JV Partners",
+        "tickers": "",
+        "notes": "2 gas turbine units (584 MW total) near Dawn Hub",
+    },
 }
 
 
@@ -71,6 +184,56 @@ def derive_corridor(region: str) -> str:
     return "NA-GRID"
 
 
+def clean_owner_text(raw: str) -> str:
+    s = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if s.endswith("[100%]"):
+        s = s[:-6].strip()
+    return s
+
+
+def infer_owners_and_tickers(*texts: str, existing_ticker: str = "") -> tuple[str, str]:
+    combined = " ".join(clean_owner_text(t) for t in texts if t).strip()
+    lower = combined.lower()
+    matched_owners: list[str] = []
+    matched_tickers: list[str] = []
+
+    if existing_ticker:
+        for t in str(existing_ticker).split(","):
+            t = t.strip().upper()
+            if t and t not in matched_tickers:
+                matched_tickers.append(t)
+
+    for pattern, owner_label, ticker_csv in EQUITY_PATTERNS:
+        if re.search(pattern, lower):
+            if owner_label not in matched_owners:
+                matched_owners.append(owner_label)
+            for t in ticker_csv.split(","):
+                t = t.strip().upper()
+                if t and t not in matched_tickers:
+                    matched_tickers.append(t)
+
+    owners_out = "; ".join(matched_owners) if matched_owners else clean_owner_text(texts[0] if texts else "")
+    tickers_out = ",".join(matched_tickers)
+    return owners_out, tickers_out
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(min(1.0, a)))
+
+
+def normalize_station_stem(name: str) -> str:
+    s = re.sub(r"\s+", " ", str(name or "").strip())
+    # Collapse explicit multi-unit suffixes like "Crossfield Energy Centre #1 (CRS1)" -> "Crossfield Energy Centre"
+    s = re.sub(r"\s+#\d+\^?(?:\s*\([A-Z0-9]+\))?$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+\bUnit\s+[A-Z0-9]+$", "", s, flags=re.IGNORECASE)
+    return s.strip()
+
+
 def sql_str(val: object) -> str:
     if val is None:
         return "NULL"
@@ -85,8 +248,50 @@ def parse_mw(val: object) -> float:
         return 0.0
 
 
-def extract_plants(raw: dict) -> list[dict]:
-    plants_dict: dict[str, dict] = {}
+RETIRED_STATUS_KEYWORDS = (
+    "retired",
+    "decommissioned",
+    "cancelled",
+    "canceled",
+    "mothballed",
+    "shelved",
+    "closed",
+)
+
+
+def is_retired_status(raw_status: str) -> bool:
+    rs = str(raw_status or "").lower()
+    return any(kw in rs for kw in RETIRED_STATUS_KEYWORDS)
+
+
+def extract_and_consolidate_plants(raw: dict, now_iso: str) -> tuple[list[dict], int]:
+    """Deduplicate raw generator IDs, then aggregate non-retired co-located units into station MW."""
+    units_by_id: dict[str, dict] = {}
+    retired_skipped = 0
+
+    def ingest_row(pid_str: str, name: str, fuel: str, mw: float, raw_status: str, operator: str, raw_owner: str, region: str, lat: float, lon: float, source_ds: str) -> None:
+        nonlocal retired_skipped
+        if pid_str in units_by_id:
+            return
+        if is_retired_status(raw_status):
+            retired_skipped += 1
+            return
+        status = "operating" if "op" in raw_status.lower() else ("refurbishment" if "refurb" in raw_status.lower() else "planned")
+        units_by_id[pid_str] = {
+            "id": pid_str,
+            "name": name,
+            "stem": normalize_station_stem(name),
+            "fuel": fuel,
+            "mw": mw,
+            "status": status,
+            "operator": clean_owner_text(operator),
+            "raw_owner": clean_owner_text(raw_owner),
+            "region": region,
+            "lat": lat,
+            "lon": lon,
+            "corridor": derive_corridor(region),
+            "source": source_ds or "gem_snapshot",
+        }
 
     for p in raw.get("plants", []):
         coords = p.get("coordinates")
@@ -96,30 +301,20 @@ def extract_plants(raw: dict) -> list[dict]:
         pid = p.get("id") or props.get("plant_marker_id") or p.get("name")
         if not pid:
             continue
-        pid_str = str(pid)
-        if pid_str in plants_dict:
-            continue
-
-        cap_f = parse_mw(p.get("capacity_mw") if p.get("capacity_mw") is not None else props.get("capacity_mw"))
-        fuel = normalize_fuel(props.get("tech_bucket") or p.get("fuel") or "other")
-        raw_status = str(props.get("status_bucket") or p.get("status") or "operating").lower()
-        status = "operating" if "op" in raw_status else "planned"
-        operator = str(props.get("entity_name") or p.get("operator") or "").strip()
-        region = normalize_region(props.get("plant_state") or p.get("state") or "")
-        name = str(p.get("name") or props.get("plant_name") or "Power Facility").strip()
-
-        plants_dict[pid_str] = {
-            "id": pid_str,
-            "name": name,
-            "fuel": fuel,
-            "mw": cap_f,
-            "status": status,
-            "operator": operator,
-            "region": region,
-            "lat": round(float(coords[1]), 5),
-            "lon": round(float(coords[0]), 5),
-            "corridor": derive_corridor(region),
-        }
+        raw_status = f"{props.get('status_bucket') or ''} {props.get('status') or ''} {p.get('status') or ''}"
+        ingest_row(
+            pid_str=str(pid),
+            name=str(p.get("name") or props.get("plant_name") or "Power Facility").strip(),
+            fuel=normalize_fuel(props.get("tech_bucket") or p.get("fuel") or "other"),
+            mw=parse_mw(p.get("capacity_mw") if p.get("capacity_mw") is not None else props.get("capacity_mw")),
+            raw_status=raw_status,
+            operator=str(props.get("entity_name") or p.get("operator") or ""),
+            raw_owner=str(props.get("owner") or ""),
+            region=normalize_region(props.get("plant_state") or p.get("state") or ""),
+            lat=round(float(coords[1]), 5),
+            lon=round(float(coords[0]), 5),
+            source_ds=str(props.get("source_dataset") or "gem_snapshot"),
+        )
 
     for rf in raw.get("rendered_features", []):
         if rf.get("geometryType") != "Point":
@@ -131,32 +326,324 @@ def extract_plants(raw: dict) -> list[dict]:
         pid = props.get("plant_marker_id") or props.get("node_id") or props.get("plant_id")
         if not pid:
             continue
-        pid_str = str(pid)
-        if pid_str in plants_dict:
+        raw_status = f"{props.get('status_bucket') or ''} {props.get('status') or ''}"
+        ingest_row(
+            pid_str=str(pid),
+            name=str(props.get("plant_name") or props.get("aeso_name_facility") or "Power Facility").strip(),
+            fuel=normalize_fuel(props.get("tech_bucket") or "other"),
+            mw=parse_mw(props.get("capacity_mw")),
+            raw_status=raw_status,
+            operator=str(props.get("entity_name") or props.get("operator") or ""),
+            raw_owner=str(props.get("owner") or ""),
+            region=normalize_region(props.get("plant_state") or props.get("state") or ""),
+            lat=round(float(coords[1]), 5),
+            lon=round(float(coords[0]), 5),
+            source_ds=str(props.get("source_dataset") or "gem_snapshot"),
+        )
+
+    raw_unit_count = len(units_by_id)
+
+    # Cluster by (stem.lower(), fuel, region) with <= 5 km proximity check
+    buckets: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+    for u in units_by_id.values():
+        buckets[(u["stem"].lower(), u["fuel"], u["region"])].append(u)
+
+    stations: list[dict] = []
+    for (_stem_l, _fuel, _reg), grp in buckets.items():
+        subclusters: list[list[dict]] = []
+        for u in grp:
+            placed = False
+            for sc in subclusters:
+                if haversine_km(sc[0]["lat"], sc[0]["lon"], u["lat"], u["lon"]) <= 5.0:
+                    sc.append(u)
+                    placed = True
+                    break
+            if not placed:
+                subclusters.append([u])
+
+        for sc in subclusters:
+            sc_sorted = sorted(sc, key=lambda x: (-x["mw"], x["id"]))
+            primary = sc_sorted[0]
+            total_mw = round(sum(x["mw"] for x in sc), 1)
+            unit_count = len(sc)
+            avg_lat = round(sum(x["lat"] for x in sc) / unit_count, 5)
+            avg_lon = round(sum(x["lon"] for x in sc) / unit_count, 5)
+            station_name = primary["stem"] if unit_count > 1 else primary["name"]
+
+            op_texts = [x["operator"] for x in sc if x["operator"]]
+            own_texts = [x["raw_owner"] for x in sc if x["raw_owner"]]
+            operator = op_texts[0] if op_texts else ""
+            raw_owner_str = own_texts[0] if own_texts else ""
+
+            owners, tickers = infer_owners_and_tickers(raw_owner_str, operator, station_name)
+            notes = f"{unit_count} generating units consolidated" if unit_count > 1 else ""
+            status = "operating" if any(x["status"] == "operating" for x in sc) else primary["status"]
+
+            ov = STATION_OVERRIDES.get((station_name.lower(), primary["region"]))
+            if ov:
+                if "mw" in ov:
+                    total_mw = float(ov["mw"])
+                if "unit_count" in ov:
+                    unit_count = int(ov["unit_count"])
+                if "status" in ov:
+                    status = ov["status"]
+                if "owners" in ov:
+                    owners = ov["owners"]
+                if "tickers" in ov:
+                    tickers = ov["tickers"]
+                if "notes" in ov:
+                    notes = ov["notes"]
+
+            stations.append(
+                {
+                    "id": primary["id"],
+                    "name": station_name,
+                    "fuel": primary["fuel"],
+                    "mw": total_mw,
+                    "unit_count": unit_count,
+                    "status": status,
+                    "operator": operator,
+                    "owners": owners,
+                    "tickers": tickers,
+                    "notes": notes,
+                    "region": primary["region"],
+                    "lat": avg_lat,
+                    "lon": avg_lon,
+                    "corridor": primary["corridor"],
+                    "source": primary["source"],
+                    "updated_at": now_iso,
+                }
+            )
+
+    return stations, raw_unit_count
+
+
+def stable_id(prefix: str, *parts: object) -> str:
+    raw = "|".join(str(p or "") for p in parts)
+    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
+    return f"{prefix}_{digest}"
+
+
+def build_tx_lines(enrichment_obj: dict, now_iso: str) -> list[dict]:
+    rows: list[dict] = []
+    for idx, feat in enumerate(enrichment_obj.get("transmission_lines", [])):
+        props = dict(feat.get("properties") or {})
+        geom = feat.get("geometry") or {}
+        name = str(props.get("name") or f"Transmission Line {idx + 1}").strip()
+        operator = str(props.get("operator") or "").strip()
+        owners, tickers = infer_owners_and_tickers(operator, name, existing_ticker=str(props.get("ticker") or ""))
+        rows.append(
+            {
+                "id": str(props.get("id") or stable_id("tx", idx, name)),
+                "name": name,
+                "voltage_kv": float(props.get("voltage_kv") or 0),
+                "volt_class": str(props.get("volt_class") or ""),
+                "is_hvdc": 1 if props.get("is_hvdc") else 0,
+                "line_type": str(props.get("type") or ""),
+                "capacity_mw": float(props.get("capacity_mw") or 0),
+                "operator": operator,
+                "owners": owners,
+                "tickers": tickers,
+                "status": str(props.get("status") or "Operational"),
+                "description": str(props.get("description") or ""),
+                "geometry_json": json.dumps(geom, separators=(",", ":"), ensure_ascii=False),
+                "properties_json": json.dumps(props, separators=(",", ":"), ensure_ascii=False),
+                "source": "na_grid_enrichment",
+                "updated_at": now_iso,
+            }
+        )
+    return rows
+
+
+def build_substations(enrichment_obj: dict, now_iso: str) -> list[dict]:
+    rows: list[dict] = []
+    for idx, feat in enumerate(enrichment_obj.get("substations", [])):
+        props = dict(feat.get("properties") or {})
+        geom = feat.get("geometry") or {}
+        coords = geom.get("coordinates") or [0.0, 0.0]
+        name = str(props.get("name") or f"Substation {idx + 1}").strip()
+        operator = str(props.get("operator") or "").strip()
+        owners, tickers = infer_owners_and_tickers(operator, name, existing_ticker=str(props.get("ticker") or ""))
+        rows.append(
+            {
+                "id": str(props.get("id") or stable_id("sub", idx, name)),
+                "name": name,
+                "voltage_kv": float(props.get("voltage_kv") or 0),
+                "volt_class": str(props.get("volt_class") or ""),
+                "operator": operator,
+                "owners": owners,
+                "tickers": tickers,
+                "substation_type": str(props.get("type") or ""),
+                "circuits": int(props.get("circuits") or 0),
+                "region": str(props.get("state") or props.get("region") or "").upper(),
+                "country": str(props.get("country") or ""),
+                "lat": round(float(coords[1]), 5),
+                "lon": round(float(coords[0]), 5),
+                "status": str(props.get("status") or "Operational"),
+                "geometry_json": json.dumps(geom, separators=(",", ":"), ensure_ascii=False),
+                "properties_json": json.dumps(props, separators=(",", ":"), ensure_ascii=False),
+                "source": "na_grid_enrichment",
+                "updated_at": now_iso,
+            }
+        )
+    return rows
+
+
+def build_datacenters(enrichment_obj: dict, now_iso: str) -> list[dict]:
+    rows: list[dict] = []
+    for idx, feat in enumerate(enrichment_obj.get("datacenters", [])):
+        props = dict(feat.get("properties") or {})
+        geom = feat.get("geometry") or {}
+        coords = geom.get("coordinates") or [0.0, 0.0]
+        name = str(props.get("name") or f"Datacenter {idx + 1}").strip()
+        operator = str(props.get("operator") or "").strip()
+        owners, tickers = infer_owners_and_tickers(operator, name, existing_ticker=str(props.get("ticker") or ""))
+        rows.append(
+            {
+                "id": str(props.get("id") or stable_id("dc", idx, name)),
+                "name": name,
+                "operator": operator,
+                "owners": owners,
+                "tickers": tickers,
+                "capacity_mw": float(props.get("capacity_mw") or 0),
+                "metro": str(props.get("metro") or ""),
+                "region": str(props.get("state") or props.get("region") or "").upper(),
+                "country": str(props.get("country") or ""),
+                "dc_type": str(props.get("type") or ""),
+                "lat": round(float(coords[1]), 5),
+                "lon": round(float(coords[0]), 5),
+                "status": str(props.get("status") or "Operational"),
+                "geometry_json": json.dumps(geom, separators=(",", ":"), ensure_ascii=False),
+                "properties_json": json.dumps(props, separators=(",", ":"), ensure_ascii=False),
+                "source": "na_grid_enrichment",
+                "updated_at": now_iso,
+            }
+        )
+    return rows
+
+
+def build_gas_infrastructure(enbridge_obj: dict, tc_obj: dict, now_iso: str) -> list[dict]:
+    rows: list[dict] = []
+
+    for idx, feat in enumerate(enbridge_obj.get("features", [])):
+        props = dict(feat.get("properties") or {})
+        geom = feat.get("geometry") or {}
+        name = str(props.get("name") or f"Enbridge Corridor {idx + 1}").strip()
+        operator = str(props.get("operator") or "Enbridge Inc.").strip()
+        owners, tickers = infer_owners_and_tickers(
+            str(props.get("owners") or ""),
+            operator,
+            name,
+            existing_ticker=str(props.get("ticker") or "ENB"),
+        )
+        kind = "hub" if geom.get("type") == "Point" else "pipeline"
+        rows.append(
+            {
+                "id": str(props.get("id") or stable_id("enb", idx, name)),
+                "name": name,
+                "system": str(props.get("system") or "Enbridge Core Network"),
+                "asset_kind": kind,
+                "operator": operator,
+                "owners": owners,
+                "tickers": tickers,
+                "commodity": str(props.get("commodity") or "Natural Gas"),
+                "capacity": str(props.get("capacity") or ""),
+                "length_km": float(props.get("length_km") or 0),
+                "region": str(props.get("region") or "ON-GREAT_LAKES"),
+                "status": str(props.get("status") or "Operational"),
+                "stroke": str(props.get("stroke") or "#10b981"),
+                "stroke_width": float(props.get("stroke_width") or 3.4),
+                "description": str(props.get("description") or ""),
+                "geometry_json": json.dumps(geom, separators=(",", ":"), ensure_ascii=False),
+                "properties_json": json.dumps(props, separators=(",", ":"), ensure_ascii=False),
+                "source": "enbridge_corridors",
+                "updated_at": now_iso,
+            }
+        )
+
+    for idx, feat in enumerate(tc_obj.get("features", [])):
+        props = dict(feat.get("properties") or {})
+        geom = feat.get("geometry") or {}
+        name = str(props.get("name") or f"TC Mainline {idx + 1}").strip()
+        operator = str(props.get("operator") or "TC Energy").strip()
+        owners, tickers = infer_owners_and_tickers(
+            str(props.get("owners") or ""),
+            operator,
+            existing_ticker=str(props.get("tickers") or "TRP.TO,TRP"),
+        )
+        rows.append(
+            {
+                "id": str(props.get("id") or stable_id("tc", idx, name)),
+                "name": name,
+                "system": str(props.get("system") or "TC Canadian Mainline"),
+                "asset_kind": str(props.get("asset_kind") or ("interconnect" if geom.get("type") == "Point" else "pipeline")),
+                "operator": operator,
+                "owners": owners,
+                "tickers": tickers,
+                "commodity": str(props.get("commodity") or "Natural Gas"),
+                "capacity": str(props.get("capacity") or ""),
+                "length_km": float(props.get("length_km") or 0),
+                "region": str(props.get("region") or "CA"),
+                "status": str(props.get("status") or "Operational"),
+                "stroke": str(props.get("stroke") or "#f59e0b"),
+                "stroke_width": float(props.get("stroke_width") or 3.2),
+                "description": str(props.get("description") or ""),
+                "geometry_json": json.dumps(geom, separators=(",", ":"), ensure_ascii=False),
+                "properties_json": json.dumps(props, separators=(",", ":"), ensure_ascii=False),
+                "source": str(props.get("source") or "CER / Open Government Canada"),
+                "updated_at": now_iso,
+            }
+        )
+
+    return rows
+
+
+def emit_batched_inserts(
+    table: str,
+    cols: list[str],
+    tuples_sql: list[str],
+    rows: list[dict] | None = None,
+) -> list[str]:
+    stmts: list[str] = [f"DELETE FROM {table};"]
+    prefix = f"INSERT OR REPLACE INTO {table} ({', '.join(cols)}) VALUES "
+    batch: list[str] = []
+    batch_bytes = len(prefix.encode("utf-8")) + 1
+    post_updates: list[str] = []
+
+    for idx, tup in enumerate(tuples_sql):
+        tup_bytes = len(tup.encode("utf-8")) + 1
+        if rows is not None and tup_bytes > MAX_STMT_BYTES - len(prefix.encode("utf-8")) - 64:
+            # Flush existing batch first
+            if batch:
+                stmts.append(prefix + ",".join(batch) + ";")
+                batch = []
+                batch_bytes = len(prefix.encode("utf-8")) + 1
+            r = dict(rows[idx])
+            full_geom = str(r.get("geometry_json") or "")
+            chunks = [full_geom[i : i + 32_000] for i in range(0, len(full_geom), 32_000)] or [""]
+            r["geometry_json"] = chunks[0]
+            small_vals = []
+            for c in cols:
+                v = r[c]
+                small_vals.append(str(v) if isinstance(v, (int, float)) else sql_str(v))
+            stmts.append(prefix + f"({','.join(small_vals)});")
+            for ch in chunks[1:]:
+                post_updates.append(
+                    f"UPDATE {table} SET geometry_json = geometry_json || {sql_str(ch)} WHERE id = {sql_str(r['id'])};"
+                )
             continue
 
-        cap_f = parse_mw(props.get("capacity_mw"))
-        fuel = normalize_fuel(props.get("tech_bucket") or "other")
-        raw_status = str(props.get("status_bucket") or props.get("status") or "operating").lower()
-        status = "operating" if "op" in raw_status else "planned"
-        operator = str(props.get("entity_name") or props.get("operator") or "").strip()
-        region = normalize_region(props.get("plant_state") or props.get("state") or "")
-        name = str(props.get("plant_name") or props.get("aeso_name_facility") or "Power Facility").strip()
+        if batch and batch_bytes + tup_bytes > MAX_STMT_BYTES:
+            stmts.append(prefix + ",".join(batch) + ";")
+            batch = []
+            batch_bytes = len(prefix.encode("utf-8")) + 1
+        batch.append(tup)
+        batch_bytes += tup_bytes
 
-        plants_dict[pid_str] = {
-            "id": pid_str,
-            "name": name,
-            "fuel": fuel,
-            "mw": cap_f,
-            "status": status,
-            "operator": operator,
-            "region": region,
-            "lat": round(float(coords[1]), 5),
-            "lon": round(float(coords[0]), 5),
-            "corridor": derive_corridor(region),
-        }
-
-    return list(plants_dict.values())
+    if batch:
+        stmts.append(prefix + ",".join(batch) + ";")
+    stmts.extend(post_updates)
+    return stmts
 
 
 def split_sql_statements(sql_text: str) -> list[str]:
@@ -189,81 +676,162 @@ def split_sql_statements(sql_text: str) -> list[str]:
 def main() -> None:
     now_iso = datetime.now(timezone.utc).isoformat()
     raw = json.loads(RAW_SNAPSHOT.read_text(encoding="utf-8"))
-    plants = extract_plants(raw)
-
     enrichment_obj = json.loads(ENRICHMENT_JSON.read_text(encoding="utf-8"))
     enbridge_obj = json.loads(ENBRIDGE_GEOJSON.read_text(encoding="utf-8"))
+    tc_obj = json.loads(TC_MAINLINE_GEOJSON.read_text(encoding="utf-8"))
 
-    enrichment_min = json.dumps(enrichment_obj, separators=(",", ":"), ensure_ascii=False)
-    enbridge_min = json.dumps(enbridge_obj, separators=(",", ":"), ensure_ascii=False)
-
-    enrich_bytes = len(enrichment_min.encode("utf-8"))
-    enb_bytes = len(enbridge_min.encode("utf-8"))
-    assert enrich_bytes < 1_500_000, f"enrichment row too large: {enrich_bytes}"
-    assert enb_bytes < 1_500_000, f"enbridge row too large: {enb_bytes}"
+    plants, raw_unit_count = extract_and_consolidate_plants(raw, now_iso)
+    tx_lines = build_tx_lines(enrichment_obj, now_iso)
+    subs = build_substations(enrichment_obj, now_iso)
+    dcs = build_datacenters(enrichment_obj, now_iso)
+    gas_rows = build_gas_infrastructure(enbridge_obj, tc_obj, now_iso)
 
     statements: list[str] = []
-    statements.append("DELETE FROM plants;")
 
-    prefix = (
-        "INSERT OR REPLACE INTO plants "
-        "(id, name, fuel, mw, status, operator, region, lat, lon, corridor) VALUES "
+    statements.extend(
+        emit_batched_inserts(
+            "plants",
+            [
+                "id", "name", "fuel", "mw", "unit_count", "status", "operator",
+                "owners", "tickers", "notes", "region", "lat", "lon", "corridor",
+                "source", "updated_at",
+            ],
+            [
+                f"({sql_str(p['id'])},{sql_str(p['name'])},{sql_str(p['fuel'])},"
+                f"{p['mw']},{p['unit_count']},{sql_str(p['status'])},{sql_str(p['operator'])},"
+                f"{sql_str(p['owners'])},{sql_str(p['tickers'])},{sql_str(p['notes'])},"
+                f"{sql_str(p['region'])},{p['lat']},{p['lon']},{sql_str(p['corridor'])},"
+                f"{sql_str(p['source'])},{sql_str(p['updated_at'])})"
+                for p in plants
+            ],
+        )
     )
-    batch: list[str] = []
-    batch_bytes = len(prefix.encode("utf-8")) + 1
 
-    for p in plants:
-        tup = (
-            f"({sql_str(p['id'])},{sql_str(p['name'])},{sql_str(p['fuel'])},"
-            f"{p['mw']},{sql_str(p['status'])},{sql_str(p['operator'])},"
-            f"{sql_str(p['region'])},{p['lat']},{p['lon']},{sql_str(p['corridor'])})"
+    statements.extend(
+        emit_batched_inserts(
+            "transmission_lines",
+            [
+                "id", "name", "voltage_kv", "volt_class", "is_hvdc", "line_type",
+                "capacity_mw", "operator", "owners", "tickers", "status", "description",
+                "geometry_json", "properties_json", "source", "updated_at",
+            ],
+            [
+                f"({sql_str(r['id'])},{sql_str(r['name'])},{r['voltage_kv']},{sql_str(r['volt_class'])},"
+                f"{r['is_hvdc']},{sql_str(r['line_type'])},{r['capacity_mw']},{sql_str(r['operator'])},"
+                f"{sql_str(r['owners'])},{sql_str(r['tickers'])},{sql_str(r['status'])},{sql_str(r['description'])},"
+                f"{sql_str(r['geometry_json'])},{sql_str(r['properties_json'])},{sql_str(r['source'])},{sql_str(r['updated_at'])})"
+                for r in tx_lines
+            ],
+            rows=tx_lines,
         )
-        tup_bytes = len(tup.encode("utf-8")) + 1
-        if batch and batch_bytes + tup_bytes > MAX_STMT_BYTES:
-            statements.append(prefix + ",".join(batch) + ";")
-            batch = []
-            batch_bytes = len(prefix.encode("utf-8")) + 1
-        batch.append(tup)
-        batch_bytes += tup_bytes
+    )
 
-    if batch:
-        statements.append(prefix + ",".join(batch) + ";")
-
-    for layer_key, payload in (("enrichment", enrichment_min), ("enbridge", enbridge_min)):
-        chunks = [payload[i : i + GRID_CHUNK_CHARS] for i in range(0, len(payload), GRID_CHUNK_CHARS)]
-        statements.append(
-            f"INSERT OR REPLACE INTO grid_layers (key, payload_json, updated_at) "
-            f"VALUES ({sql_str(layer_key)}, {sql_str(chunks[0])}, {sql_str(now_iso)});"
+    statements.extend(
+        emit_batched_inserts(
+            "substations",
+            [
+                "id", "name", "voltage_kv", "volt_class", "operator", "owners", "tickers",
+                "substation_type", "circuits", "region", "country", "lat", "lon",
+                "status", "geometry_json", "properties_json", "source", "updated_at",
+            ],
+            [
+                f"({sql_str(r['id'])},{sql_str(r['name'])},{r['voltage_kv']},{sql_str(r['volt_class'])},"
+                f"{sql_str(r['operator'])},{sql_str(r['owners'])},{sql_str(r['tickers'])},"
+                f"{sql_str(r['substation_type'])},{r['circuits']},{sql_str(r['region'])},{sql_str(r['country'])},"
+                f"{r['lat']},{r['lon']},{sql_str(r['status'])},{sql_str(r['geometry_json'])},"
+                f"{sql_str(r['properties_json'])},{sql_str(r['source'])},{sql_str(r['updated_at'])})"
+                for r in subs
+            ],
         )
-        for chunk in chunks[1:]:
-            statements.append(
-                f"UPDATE grid_layers SET payload_json = payload_json || {sql_str(chunk)} "
-                f"WHERE key = {sql_str(layer_key)};"
-            )
+    )
+
+    statements.extend(
+        emit_batched_inserts(
+            "datacenters",
+            [
+                "id", "name", "operator", "owners", "tickers", "capacity_mw", "metro",
+                "region", "country", "dc_type", "lat", "lon", "status",
+                "geometry_json", "properties_json", "source", "updated_at",
+            ],
+            [
+                f"({sql_str(r['id'])},{sql_str(r['name'])},{sql_str(r['operator'])},{sql_str(r['owners'])},"
+                f"{sql_str(r['tickers'])},{r['capacity_mw']},{sql_str(r['metro'])},{sql_str(r['region'])},"
+                f"{sql_str(r['country'])},{sql_str(r['dc_type'])},{r['lat']},{r['lon']},{sql_str(r['status'])},"
+                f"{sql_str(r['geometry_json'])},{sql_str(r['properties_json'])},{sql_str(r['source'])},{sql_str(r['updated_at'])})"
+                for r in dcs
+            ],
+        )
+    )
+
+    statements.extend(
+        emit_batched_inserts(
+            "gas_infrastructure",
+            [
+                "id", "name", "system", "asset_kind", "operator", "owners", "tickers",
+                "commodity", "capacity", "length_km", "region", "status", "stroke",
+                "stroke_width", "description", "geometry_json", "properties_json", "source", "updated_at",
+            ],
+            [
+                f"({sql_str(r['id'])},{sql_str(r['name'])},{sql_str(r['system'])},{sql_str(r['asset_kind'])},"
+                f"{sql_str(r['operator'])},{sql_str(r['owners'])},{sql_str(r['tickers'])},"
+                f"{sql_str(r['commodity'])},{sql_str(r['capacity'])},{r['length_km']},{sql_str(r['region'])},"
+                f"{sql_str(r['status'])},{sql_str(r['stroke'])},{r['stroke_width']},{sql_str(r['description'])},"
+                f"{sql_str(r['geometry_json'])},{sql_str(r['properties_json'])},{sql_str(r['source'])},{sql_str(r['updated_at'])})"
+                for r in gas_rows
+            ],
+        )
+    )
+
+    # Retire legacy JSON blobs now that normalized tables hold everything
+    statements.append("DELETE FROM grid_layers;")
 
     max_stmt = max(len(s.encode("utf-8")) for s in statements)
     assert max_stmt < 50_000, f"Statement exceeded 50 KB cap: {max_stmt}"
 
     SEED_SQL.write_text("\n".join(statements) + "\n", encoding="utf-8")
 
-    # Self-verify against in-memory SQLite using exact schema
+    # Self-verify against in-memory SQLite using migrations 0001 -> 0003
     conn = sqlite3.connect(":memory:")
-    conn.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+    for mig in MIGRATIONS:
+        conn.executescript(mig.read_text(encoding="utf-8"))
     for stmt in split_sql_statements(SEED_SQL.read_text(encoding="utf-8")):
         conn.execute(stmt)
     conn.commit()
 
     p_cnt = conn.execute("SELECT COUNT(*) FROM plants").fetchone()[0]
-    e_raw = conn.execute("SELECT payload_json FROM grid_layers WHERE key='enrichment'").fetchone()[0]
-    b_raw = conn.execute("SELECT payload_json FROM grid_layers WHERE key='enbridge'").fetchone()[0]
-    e_parsed = json.loads(e_raw)
-    b_parsed = json.loads(b_raw)
+    tx_cnt = conn.execute("SELECT COUNT(*) FROM transmission_lines").fetchone()[0]
+    sub_cnt = conn.execute("SELECT COUNT(*) FROM substations").fetchone()[0]
+    dc_cnt = conn.execute("SELECT COUNT(*) FROM datacenters").fetchone()[0]
+    gas_cnt = conn.execute("SELECT COUNT(*) FROM gas_infrastructure").fetchone()[0]
+    enb_cnt = conn.execute("SELECT COUNT(*) FROM gas_infrastructure WHERE source='enbridge_corridors'").fetchone()[0]
+    tc_cnt = conn.execute("SELECT COUNT(*) FROM gas_infrastructure WHERE system='TC Canadian Mainline'").fetchone()[0]
+    gl_cnt = conn.execute("SELECT COUNT(*) FROM grid_layers").fetchone()[0]
+
+    bruce = conn.execute(
+        "SELECT name, mw, unit_count, status, operator, owners, tickers, notes FROM plants WHERE name LIKE 'Bruce nuclear%'"
+    ).fetchone()
+    pickering = conn.execute(
+        "SELECT name, mw, unit_count, status, owners, tickers, notes FROM plants WHERE name LIKE 'Pickering nuclear%'"
+    ).fetchone()
+    top_on = conn.execute(
+        "SELECT name, fuel, mw, unit_count, status, tickers FROM plants WHERE region='ON' ORDER BY mw DESC LIMIT 12"
+    ).fetchall()
     conn.close()
 
-    assert p_cnt == len(plants) == 1876, f"Expected 1876 plants, got {p_cnt}"
-    print(f"Seeded SQL: {SEED_SQL} ({len(statements)} statements, max_stmt={max_stmt} B)")
-    print(f"Verified plants={p_cnt}, enrichment_bytes={enrich_bytes} (lines={len(e_parsed.get('transmission_lines', []))}, subs={len(e_parsed.get('substations', []))}, dcs={len(e_parsed.get('datacenters', []))})")
-    print(f"Verified enbridge_bytes={enb_bytes} (features={len(b_parsed.get('features', []))})")
+    assert tx_cnt == 190, f"Expected 190 tx lines, got {tx_cnt}"
+    assert sub_cnt == 43, f"Expected 43 subs, got {sub_cnt}"
+    assert dc_cnt == 30, f"Expected 30 datacenters, got {dc_cnt}"
+    assert enb_cnt == 14, f"Expected 14 Enbridge corridors, got {enb_cnt}"
+    assert tc_cnt == 16, f"Expected 16 TC Mainline segments/nodes, got {tc_cnt}"
+    assert gl_cnt == 0, f"Expected grid_layers cleared, got {gl_cnt}"
+    assert bruce and bruce[2] == 8 and 6232 <= bruce[1] <= 6550 and "TRP.TO" in (bruce[6] or ""), f"Bruce check failed: {bruce}"
+    assert pickering and pickering[2] == 4 and 2064 <= pickering[1] <= 2100 and pickering[3] == "refurbishment", f"Pickering check failed: {pickering}"
+
+    print(f"Seeded SQL: {SEED_SQL.name} ({len(statements)} stmts, max_stmt={max_stmt} B)")
+    print(f"Counts: raw_units={raw_unit_count} -> stations={p_cnt}, tx={tx_cnt}, subs={sub_cnt}, dcs={dc_cnt}, gas={gas_cnt} (enbridge={enb_cnt}, tc_mainline={tc_cnt}), grid_layers={gl_cnt}")
+    print("Bruce audit:", bruce)
+    print("Pickering audit:", pickering)
+    print("Top ON stations:", top_on)
 
 
 if __name__ == "__main__":

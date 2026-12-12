@@ -83,6 +83,26 @@ export async function verifySessionCookie(request, secret) {
   }
 }
 
+export function getClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp && cfIp.trim()) return cfIp.trim();
+  const xff = request.headers.get("X-Forwarded-For");
+  if (xff && xff.trim()) {
+    const first = xff.split(",")[0].trim();
+    if (first) return first;
+  }
+  return "unknown";
+}
+
+export async function checkAuthRateLimit(request, env) {
+  if (!env?.AUTH_RATE_LIMITER || typeof env.AUTH_RATE_LIMITER.limit !== "function") {
+    return { allowed: true, retryAfter: 60 };
+  }
+  const ip = getClientIp(request);
+  const outcome = await env.AUTH_RATE_LIMITER.limit({ key: `auth:${ip}` });
+  return { allowed: Boolean(outcome?.success), retryAfter: 60 };
+}
+
 export function clearSessionCookie() {
   return "ps_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0";
 }

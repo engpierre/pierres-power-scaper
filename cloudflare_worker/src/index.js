@@ -1,4 +1,5 @@
 import {
+  checkAuthRateLimit,
   clearSessionCookie,
   createSessionCookie,
   timingSafeEqualStrings,
@@ -86,24 +87,26 @@ async function verifyBearerToken(request, expectedToken) {
 }
 
 async function loadSeededInfrastructureCounts(db) {
-  const [plantCountRow, fuelRows, layerRows] = await Promise.all([
+  const [plantCountRow, fuelRows, txRow, subRow, dcRow, gasRows] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS cnt, ROUND(COALESCE(SUM(mw), 0), 1) AS total_mw FROM plants").first(),
     db.prepare("SELECT fuel, COUNT(*) AS cnt, ROUND(COALESCE(SUM(mw), 0), 1) AS mw FROM plants GROUP BY fuel ORDER BY cnt DESC").all(),
-    db.prepare("SELECT key, payload_json, updated_at FROM grid_layers").all(),
+    db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS upd FROM transmission_lines").first(),
+    db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS upd FROM substations").first(),
+    db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS upd FROM datacenters").first(),
+    db.prepare("SELECT source, COUNT(*) AS cnt, MAX(updated_at) AS upd FROM gas_infrastructure GROUP BY source").all(),
   ]);
 
-  let enrichment = null;
-  let enbridge = null;
+  let gasTotalCount = 0;
+  let enbridgeCorridorsCount = 0;
   let layersUpdatedAt = null;
-  for (const row of layerRows.results || []) {
-    if (row.updated_at && (!layersUpdatedAt || row.updated_at > layersUpdatedAt)) {
-      layersUpdatedAt = row.updated_at;
-    }
-    try {
-      const parsed = JSON.parse(row.payload_json);
-      if (row.key === "enrichment") enrichment = parsed;
-      else if (row.key === "enbridge") enbridge = parsed;
-    } catch {}
+  for (const cand of [txRow?.upd, subRow?.upd, dcRow?.upd]) {
+    if (cand && (!layersUpdatedAt || cand > layersUpdatedAt)) layersUpdatedAt = cand;
+  }
+  for (const r of gasRows.results || []) {
+    const cnt = Number(r.cnt || 0);
+    gasTotalCount += cnt;
+    if (r.source === "enbridge_corridors") enbridgeCorridorsCount += cnt;
+    if (r.upd && (!layersUpdatedAt || r.upd > layersUpdatedAt)) layersUpdatedAt = r.upd;
   }
 
   const fuelBreakdown = {};
@@ -117,14 +120,13 @@ async function loadSeededInfrastructureCounts(db) {
   return {
     plants_count: Number(plantCountRow?.cnt || 0),
     total_capacity_mw: Number(plantCountRow?.total_mw || 0),
-    lines_count: Array.isArray(enrichment?.transmission_lines) ? enrichment.transmission_lines.length : 0,
-    substations_count: Array.isArray(enrichment?.substations) ? enrichment.substations.length : 0,
-    datacenters_count: Array.isArray(enrichment?.datacenters) ? enrichment.datacenters.length : 0,
-    enbridge_corridors_count: Array.isArray(enbridge?.features) ? enbridge.features.length : 0,
+    lines_count: Number(txRow?.cnt || 0),
+    substations_count: Number(subRow?.cnt || 0),
+    datacenters_count: Number(dcRow?.cnt || 0),
+    enbridge_corridors_count: enbridgeCorridorsCount || gasTotalCount,
+    gas_infrastructure_count: gasTotalCount,
     fuel_breakdown: fuelBreakdown,
     layers_updated_at: layersUpdatedAt,
-    enrichment,
-    enbridge,
   };
 }
 
@@ -300,6 +302,14 @@ export default {
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth") {
+        const rl = await checkAuthRateLimit(request, env);
+        if (!rl.allowed) {
+          return jsonResponse(
+            { ok: false, error: "rate_limited" },
+            429,
+            { "Cache-Control": "no-store", "Retry-After": String(rl.retryAfter) }
+          );
+        }
         if (!env.POWER_SCRAPER_PIN || !env.SESSION_SECRET) {
           return jsonResponse({ ok: false, error: "auth_not_configured" }, 503, { "Cache-Control": "no-store" });
         }
@@ -335,11 +345,22 @@ export default {
           return jsonResponse({ error: "auth_required" }, 401, { "Cache-Control": "no-store" });
         }
 
-        const [plantsRes, layerRows, telRow, briefRow, runRow, swarmRes] = await Promise.all([
+        const [plantsRes, txRes, subRes, dcRes, gasRes, telRow, briefRow, runRow, swarmRes] = await Promise.all([
           env.DB.prepare(
-            "SELECT id, name, fuel, mw, status, operator, region, lat, lon, corridor FROM plants"
+            "SELECT id, name, fuel, mw, unit_count, status, operator, owners, tickers, notes, region, lat, lon, corridor, source, updated_at FROM plants"
           ).all(),
-          env.DB.prepare("SELECT key, payload_json, updated_at FROM grid_layers").all(),
+          env.DB.prepare(
+            "SELECT id, name, voltage_kv, volt_class, is_hvdc, line_type, capacity_mw, operator, owners, tickers, status, description, geometry_json, properties_json, source, updated_at FROM transmission_lines"
+          ).all(),
+          env.DB.prepare(
+            "SELECT id, name, voltage_kv, volt_class, operator, owners, tickers, substation_type, circuits, region, country, status, geometry_json, properties_json, source, updated_at FROM substations"
+          ).all(),
+          env.DB.prepare(
+            "SELECT id, name, operator, owners, tickers, capacity_mw, metro, region, country, dc_type, status, geometry_json, properties_json, source, updated_at FROM datacenters"
+          ).all(),
+          env.DB.prepare(
+            "SELECT id, name, system, asset_kind, operator, owners, tickers, commodity, capacity, length_km, region, status, stroke, stroke_width, description, geometry_json, properties_json, source, updated_at FROM gas_infrastructure"
+          ).all(),
           env.DB.prepare(
             "SELECT obs_date, ontario_demand_mw, peak_demand_mw, interties_json, raw_summary_json, created_at FROM telemetry_daily ORDER BY created_at DESC LIMIT 1"
           ).first(),
@@ -352,20 +373,92 @@ export default {
           env.DB.prepare("SELECT * FROM swarm_scores ORDER BY risk_score DESC").all(),
         ]);
 
-        let enrichment = { transmission_lines: [], substations: [], datacenters: [] };
-        let enbridge = { type: "FeatureCollection", features: [] };
         let layersUpdatedAt = null;
+        const trackUpdated = (ts) => {
+          if (ts && (!layersUpdatedAt || ts > layersUpdatedAt)) layersUpdatedAt = ts;
+        };
 
-        for (const r of layerRows.results || []) {
-          if (r.updated_at && (!layersUpdatedAt || r.updated_at > layersUpdatedAt)) {
-            layersUpdatedAt = r.updated_at;
-          }
-          try {
-            const parsed = JSON.parse(r.payload_json);
-            if (r.key === "enrichment") enrichment = parsed;
-            else if (r.key === "enbridge") enbridge = parsed;
-          } catch {}
-        }
+        const toGeoJsonFeature = (row, extraProps) => {
+          trackUpdated(row.updated_at);
+          let props = {};
+          let geometry = null;
+          try { props = JSON.parse(row.properties_json || "{}"); } catch {}
+          try { geometry = JSON.parse(row.geometry_json || "null"); } catch {}
+          return {
+            type: "Feature",
+            properties: {
+              ...props,
+              ...extraProps,
+              owners: row.owners || props.owners || "",
+              tickers: row.tickers || props.tickers || props.ticker || "",
+              status: row.status || props.status || "Operational",
+              source: row.source || props.source || "",
+              updated_at: row.updated_at || null,
+            },
+            geometry,
+          };
+        };
+
+        const enrichment = {
+          transmission_lines: (txRes.results || []).map((r) =>
+            toGeoJsonFeature(r, {
+              id: r.id,
+              name: r.name,
+              voltage_kv: r.voltage_kv,
+              volt_class: r.volt_class,
+              is_hvdc: Boolean(r.is_hvdc),
+              type: r.line_type,
+              capacity_mw: r.capacity_mw,
+              operator: r.operator,
+              description: r.description,
+            })
+          ),
+          substations: (subRes.results || []).map((r) =>
+            toGeoJsonFeature(r, {
+              id: r.id,
+              name: r.name,
+              voltage_kv: r.voltage_kv,
+              volt_class: r.volt_class,
+              operator: r.operator,
+              type: r.substation_type,
+              circuits: r.circuits,
+              state: r.region,
+              country: r.country,
+            })
+          ),
+          datacenters: (dcRes.results || []).map((r) =>
+            toGeoJsonFeature(r, {
+              id: r.id,
+              name: r.name,
+              operator: r.operator,
+              capacity_mw: r.capacity_mw,
+              metro: r.metro,
+              state: r.region,
+              country: r.country,
+              type: r.dc_type,
+            })
+          ),
+        };
+
+        const enbridge = {
+          type: "FeatureCollection",
+          features: (gasRes.results || []).map((r) =>
+            toGeoJsonFeature(r, {
+              id: r.id,
+              name: r.name,
+              system: r.system,
+              asset_kind: r.asset_kind,
+              operator: r.operator,
+              commodity: r.commodity,
+              capacity: r.capacity,
+              length_km: r.length_km,
+              region: r.region,
+              stroke: r.stroke,
+              stroke_width: r.stroke_width,
+              description: r.description,
+            })
+          ),
+        };
 
         let telemetry = null;
         if (telRow) {
@@ -419,6 +512,7 @@ export default {
               substations: Array.isArray(enrichment?.substations) ? enrichment.substations.length : 0,
               datacenters: Array.isArray(enrichment?.datacenters) ? enrichment.datacenters.length : 0,
               enbridge_features: Array.isArray(enbridge?.features) ? enbridge.features.length : 0,
+              gas_infrastructure: Array.isArray(enbridge?.features) ? enbridge.features.length : 0,
               swarm_scores: swarmScores.length,
             },
             plants,

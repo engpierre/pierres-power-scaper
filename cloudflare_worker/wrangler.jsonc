@@ -16,6 +16,20 @@
   "triggers": {
     "crons": ["15 11 * * *"]
   },
+  "routes": [
+    { "pattern": "pierrepowerscraper.ca", "custom_domain": true },
+    { "pattern": "www.pierrepowerscraper.ca", "custom_domain": true }
+  ],
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ],
   "ai": {
     "binding": "AI"
   },
