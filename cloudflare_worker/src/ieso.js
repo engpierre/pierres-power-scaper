@@ -1,9 +1,12 @@
 export const IESO_DEMAND_URL = "https://reports-public.ieso.ca/public/Demand/PUB_Demand.csv";
 export const IESO_INTERTIE_URL = "https://reports-public.ieso.ca/public/IntertieScheduleFlow/PUB_IntertieScheduleFlow.xml";
+export const IESO_FUEL_MIX_URL = "https://reports-public.ieso.ca/public/GenOutputbyFuelHourly/PUB_GenOutputbyFuelHourly.xml";
 
 const FETCH_HEADERS = {
   "User-Agent": "Mozilla/5.0 (compatible; PierresPowerScraperWorker/1.0)",
 };
+
+const TRACKED_FUELS = ["NUCLEAR", "GAS", "HYDRO", "WIND", "SOLAR", "BIOFUEL"];
 
 function round1(val) {
   return Math.round(Number(val || 0) * 10) / 10;
@@ -72,6 +75,8 @@ export async function fetchIesoDemand() {
 
   return {
     obs_date: latest.obs_date,
+    as_of: latest.obs_date,
+    carried_forward: false,
     latest_hour: latest.hour,
     ontario_demand_mw: latest.ontario_demand_mw,
     market_demand_mw: latest.market_demand_mw,
@@ -154,8 +159,11 @@ export async function fetchIesoInterties() {
     throw new Error("ieso_intertie_empty_zones");
   }
 
+  const docDate = docDateMatch ? docDateMatch[1] : null;
   return {
-    doc_date: docDateMatch ? docDateMatch[1] : null,
+    doc_date: docDate,
+    as_of: docDate,
+    carried_forward: false,
     latest_hour: latestHour,
     latest_interval: latestInterval,
     zones_parsed: zonesParsed,
@@ -170,11 +178,115 @@ export async function fetchIesoInterties() {
   };
 }
 
+export async function fetchIesoFuelMix() {
+  const res = await fetch(IESO_FUEL_MIX_URL, {
+    headers: FETCH_HEADERS,
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    throw new Error(`ieso_fuel_mix_http_${res.status}`);
+  }
+  const xml = await res.text();
+  const createdMatch = xml.slice(0, 1024).match(/<CreatedAt>([^<]+)<\/CreatedAt>/);
+  const createdAtIeso = createdMatch ? createdMatch[1].trim() : null;
+
+  // Slice strictly from the final <DailyData> block so parsing 7.7 MB YTD stays < 2ms CPU
+  const lastDayIdx = xml.lastIndexOf("<DailyData>");
+  if (lastDayIdx === -1) {
+    throw new Error("ieso_fuel_mix_missing_daily_data");
+  }
+  const dayBlock = xml.slice(lastDayIdx);
+  const dayMatch = dayBlock.match(/<Day>(\d{4}-\d{2}-\d{2})<\/Day>/);
+  const obsDate = dayMatch ? dayMatch[1] : null;
+
+  const hourRegex = /<HourlyData>([\s\S]*?)<\/HourlyData>/g;
+  const fuelRegex = /<Fuel>([^<]+)<\/Fuel>[\s\S]*?<Output>([^<]+)<\/Output>/g;
+
+  const sums = {};
+  const counts = {};
+  let latestByFuel = {};
+  let latestHour = 0;
+  let hoursParsed = 0;
+
+  let hourMatch;
+  while ((hourMatch = hourRegex.exec(dayBlock)) !== null) {
+    const hBlock = hourMatch[1];
+    const hNumMatch = hBlock.match(/<Hour>(\d+)<\/Hour>/);
+    const hourNum = hNumMatch ? Number.parseInt(hNumMatch[1], 10) : hoursParsed + 1;
+    const hourTotals = {};
+
+    fuelRegex.lastIndex = 0;
+    let fMatch;
+    while ((fMatch = fuelRegex.exec(hBlock)) !== null) {
+      const rawFuel = fMatch[1].trim().toUpperCase();
+      if (!TRACKED_FUELS.includes(rawFuel)) continue;
+      const mw = Number.parseFloat(fMatch[2].trim());
+      if (!Number.isFinite(mw)) continue;
+      const key = rawFuel.toLowerCase();
+      const clampedMw = Math.max(0, round1(mw));
+      hourTotals[key] = clampedMw;
+      sums[key] = (sums[key] || 0) + clampedMw;
+      counts[key] = (counts[key] || 0) + 1;
+    }
+
+    if (Object.keys(hourTotals).length > 0) {
+      hoursParsed += 1;
+      if (hourNum >= latestHour) {
+        latestHour = hourNum;
+        latestByFuel = hourTotals;
+      }
+    }
+  }
+
+  if (hoursParsed === 0) {
+    throw new Error("ieso_fuel_mix_empty_hours");
+  }
+
+  const latestMw = {};
+  const avg24hMw = {};
+  let totalLatestMw = 0;
+  let totalAvgMw = 0;
+
+  for (const rawFuel of TRACKED_FUELS) {
+    const key = rawFuel.toLowerCase();
+    const lVal = round1(latestByFuel[key] || 0);
+    const aVal = counts[key] ? round1(sums[key] / counts[key]) : 0;
+    latestMw[key] = lVal;
+    avg24hMw[key] = aVal;
+    totalLatestMw += lVal;
+    totalAvgMw += aVal;
+  }
+
+  const sharePct = {};
+  const latestSharePct = {};
+  for (const rawFuel of TRACKED_FUELS) {
+    const key = rawFuel.toLowerCase();
+    sharePct[key] = totalAvgMw > 0 ? round1((avg24hMw[key] / totalAvgMw) * 100) : 0;
+    latestSharePct[key] = totalLatestMw > 0 ? round1((latestMw[key] / totalLatestMw) * 100) : 0;
+  }
+
+  return {
+    obs_date: obsDate,
+    as_of: obsDate,
+    carried_forward: false,
+    latest_hour: latestHour,
+    hours_parsed: hoursParsed,
+    total_latest_mw: round1(totalLatestMw),
+    total_avg_mw: round1(totalAvgMw),
+    latest_mw: latestMw,
+    avg_24h_mw: avg24hMw,
+    share_pct: sharePct,
+    latest_share_pct: latestSharePct,
+    created_at_ieso: createdAtIeso,
+  };
+}
+
 export async function fetchIesoTelemetry() {
   const feedsOk = [];
   const feedsFailed = [];
   let demand = null;
   let interties = null;
+  let fuelMix = null;
 
   try {
     demand = await fetchIesoDemand();
@@ -196,5 +308,87 @@ export async function fetchIesoTelemetry() {
     });
   }
 
-  return { feedsOk, feedsFailed, demand, interties };
+  try {
+    fuelMix = await fetchIesoFuelMix();
+    feedsOk.push("ieso_fuel_mix_xml");
+  } catch (err) {
+    feedsFailed.push({
+      feed: "ieso_fuel_mix_xml",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return { feedsOk, feedsFailed, demand, interties, fuelMix };
+}
+
+export function mergeLastKnownGoodTelemetry(fresh, previous, fallbackDate) {
+  const prevSummary = previous?.summary || null;
+  const prevDemand = prevSummary?.demand || null;
+  const prevInterties = previous?.interties && Object.keys(previous.interties).length > 0 ? previous.interties : null;
+  const prevFuelMix = previous?.fuelMix && Object.keys(previous.fuelMix).length > 0 ? previous.fuelMix : null;
+  const prevObsDate = previous?.obs_date || fallbackDate;
+
+  let demandOut = null;
+  if (fresh?.demand) {
+    demandOut = {
+      ...fresh.demand,
+      as_of: fresh.demand.as_of || fresh.demand.obs_date || fallbackDate,
+      carried_forward: false,
+    };
+  } else if (prevDemand) {
+    demandOut = {
+      ...prevDemand,
+      as_of: prevDemand.as_of || prevDemand.obs_date || prevObsDate,
+      carried_forward: true,
+    };
+  }
+
+  let intertiesOut = null;
+  if (fresh?.interties) {
+    intertiesOut = {
+      ...fresh.interties,
+      as_of: fresh.interties.as_of || fresh.interties.doc_date || fallbackDate,
+      carried_forward: false,
+    };
+  } else if (prevInterties) {
+    intertiesOut = {
+      ...prevInterties,
+      as_of: prevInterties.as_of || prevInterties.doc_date || prevObsDate,
+      carried_forward: true,
+    };
+  }
+
+  let fuelMixOut = null;
+  if (fresh?.fuelMix) {
+    fuelMixOut = {
+      ...fresh.fuelMix,
+      as_of: fresh.fuelMix.as_of || fresh.fuelMix.obs_date || fallbackDate,
+      carried_forward: false,
+    };
+  } else if (prevFuelMix) {
+    fuelMixOut = {
+      ...prevFuelMix,
+      as_of: prevFuelMix.as_of || prevFuelMix.obs_date || prevObsDate,
+      carried_forward: true,
+    };
+  }
+
+  const obsDate =
+    fresh?.demand?.obs_date ||
+    fresh?.interties?.doc_date ||
+    fresh?.fuelMix?.obs_date ||
+    prevObsDate ||
+    fallbackDate;
+
+  return {
+    obsDate,
+    demand: demandOut,
+    interties: intertiesOut,
+    fuelMix: fuelMixOut,
+    carriedForwardFeeds: [
+      demandOut?.carried_forward ? "demand" : null,
+      intertiesOut?.carried_forward ? "interties" : null,
+      fuelMixOut?.carried_forward ? "fuel_mix" : null,
+    ].filter(Boolean),
+  };
 }

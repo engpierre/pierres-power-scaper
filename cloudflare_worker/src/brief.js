@@ -1,8 +1,9 @@
 export const PRIMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
 export const FALLBACK_MODEL = "@cf/openai/gpt-oss-20b";
+export const FRESHNESS_WINDOW_MS = 120 * 60 * 60 * 1000; // 120 hours (5 days across weekends & 3-day holidays)
 
 const SYSTEM_PROMPT =
-  "You are a factual North American power grid analyst. Use ONLY the provided JSON digest (today's IESO demand/intertie telemetry and seeded corridor infrastructure counts). Never invent MW figures, outages, dates, or facilities. Plain executive tone, zero hype.";
+  "You are a factual North American power grid analyst. Use ONLY the provided JSON digest (today's IESO demand, Nuclear-vs-Gas and renewable fuel-mix shares, intertie telemetry, seeded corridor infrastructure counts, and queued future_projects bottlenecks). Highlight Ontario's Nuclear-vs-Gas share and key corridor buildouts/load shocks when present. Never invent MW figures, outages, dates, or facilities. Plain executive tone, zero hype.";
 
 const BRIEF_JSON_SCHEMA = {
   type: "object",
@@ -15,6 +16,14 @@ const BRIEF_JSON_SCHEMA = {
   required: ["headline", "demand_signal", "intertie_corridor_watch", "infrastructure_note"],
   additionalProperties: false,
 };
+
+export function isWithinFreshnessWindow(isoTs, nowMs = Date.now(), windowMs = FRESHNESS_WINDOW_MS) {
+  if (!isoTs) return false;
+  const parsedMs = Date.parse(isoTs);
+  if (Number.isNaN(parsedMs)) return false;
+  const ageMs = nowMs - parsedMs;
+  return ageMs <= windowMs;
+}
 
 function clampHeadline(text, maxLen = 110) {
   const s = String(text || "").replace(/\s+/g, " ").trim();
@@ -94,7 +103,7 @@ export async function generateGridBrief(env, digest) {
   }
 
   const userContent =
-    "Summarize this grounded North American power grid digest strictly in the required JSON schema.\n\n" +
+    "Summarize this grounded North American power grid digest strictly in the required JSON schema. Explicitly include Ontario Nuclear vs. Gas generation share and notable corridor bottlenecks from future_projects_summary.\n\n" +
     JSON.stringify(digest);
 
   const baseInput = {
@@ -146,6 +155,7 @@ function sanitizeShortReason(err) {
 
 export async function resolveGridBriefWithFallback(env, digest, nowIso) {
   const briefDate = String(nowIso).slice(0, 10);
+  const nowMs = Date.parse(nowIso) || Date.now();
   try {
     const { model_id, payload, usage } = await generateGridBrief(env, digest);
     const fullBrief = {
@@ -154,6 +164,7 @@ export async function resolveGridBriefWithFallback(env, digest, nowIso) {
       model_id,
       generated_at_utc: nowIso,
       stale: false,
+      used_fallback: false,
       usage,
     };
 
@@ -181,29 +192,31 @@ export async function resolveGridBriefWithFallback(env, digest, nowIso) {
     const aiStatus = `fallback:${reason}`;
     console.error(JSON.stringify({ event: "grid_brief_fallback", ai_status: aiStatus, error: String(err) }));
 
-    let staleBrief = null;
+    let fallbackBrief = null;
     try {
       if (env?.DB) {
         const cached = await env.DB.prepare(
           "SELECT brief_date, model_id, payload_json, created_at FROM daily_briefs ORDER BY created_at DESC LIMIT 1"
         ).first();
-        if (cached?.payload_json && cached?.created_at) {
-          const ageMs = (Date.parse(nowIso) || Date.now()) - Date.parse(cached.created_at);
-          if (!Number.isNaN(ageMs) && ageMs <= 72 * 60 * 60 * 1000) {
-            const parsed = JSON.parse(cached.payload_json);
-            staleBrief = { ...parsed, stale: true };
-          }
+        if (cached?.payload_json && cached?.created_at && isWithinFreshnessWindow(cached.created_at, nowMs)) {
+          const parsed = JSON.parse(cached.payload_json);
+          fallbackBrief = {
+            ...parsed,
+            brief_date: cached.brief_date || parsed.brief_date,
+            stale: true,
+            used_fallback: true,
+          };
         }
       }
     } catch {
-      staleBrief = null;
+      fallbackBrief = null;
     }
 
     return {
       ai_status: aiStatus,
-      model_id: staleBrief?.model_id || null,
+      model_id: fallbackBrief?.model_id || null,
       usage: null,
-      daily_brief: staleBrief,
+      daily_brief: fallbackBrief,
     };
   }
 }

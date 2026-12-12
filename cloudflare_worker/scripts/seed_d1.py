@@ -110,13 +110,13 @@ STATION_OVERRIDES: dict[tuple[str, str], dict] = {
         "status": "operating",
         "owners": "TC Energy (~48.4%), OMERS (~48.4%), Power Workers' Union & Society of United Professionals (~3.2%)",
         "tickers": "TRP.TO,TRP",
-        "notes": "8 CANDU units (~6,550 MW peak site capability; Units 3 & 4 under active Major Component Replacement refurbishment)",
+        "notes": "8 CANDU reactors (Bruce A & B) · ~30% of Ontario electricity supply · MCR life-extension program active (~6,550 MW peak site capability)",
     },
     ("darlington nuclear power plant", "ON"): {
         "unit_count": 4,
         "owners": "Ontario Power Generation Inc. (Crown, 100%)",
         "tickers": "",
-        "notes": "4 CANDU units (3,736 MW gross / ~3,512 MW net)",
+        "notes": "4 CANDU units (~20% of Ontario electricity) back in service following Unit 4's March 2026 return (3,736 MW gross / ~3,512 MW net)",
     },
     ("pickering nuclear power plant", "ON"): {
         "mw": 2064.0,
@@ -124,24 +124,105 @@ STATION_OVERRIDES: dict[tuple[str, str], dict] = {
         "status": "refurbishment",
         "owners": "Ontario Power Generation Inc. (Crown, 100%)",
         "tickers": "",
-        "notes": "Pickering A (Units 1-4) permanently retired in safe storage; Pickering B (Units 5-8, 2,064 MW) offline entering refurbishment",
+        "notes": "Pickering A (Units 1–4) permanently retired in safe storage; Pickering B (Units 5–8, 2,064 MW) offline since September 2026 for refurbishment",
+    },
+    ("goreway power station", "ON"): {
+        "owners": "Capital Power Corp. (100%)",
+        "tickers": "CPX.TO",
+        "notes": "915 MW combined-cycle gas plant. Fed via TC Mainline / Dawn–Parkway System (225 km backbone) → Parkway & Maple Gate Stations → Enbridge GTA Distribution (TRP.TO, ENB.TO).",
+    },
+    ("halton hills power station", "ON"): {
+        "owners": "Atura Power / Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "683–711 MW combined-cycle gas plant. Fed via TC Mainline / Dawn–Parkway System (225 km backbone) → Parkway & Maple Gate Stations → Enbridge GTA Distribution (TRP.TO, ENB.TO).",
+    },
+    ("york energy centre", "ON"): {
+        "owners": "Capital Power Corp. / JV Partners",
+        "tickers": "CPX.TO",
+        "notes": "~500 MW peaking gas station. Fed via TC Mainline / Dawn–Parkway System (225 km backbone) → Parkway & Maple Gate Stations → Enbridge GTA Distribution (TRP.TO, ENB.TO).",
+    },
+    ("portlands energy centre", "ON"): {
+        "owners": "Atura Power / Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "550 MW combined-cycle gas plant. Fed via TC Mainline & Parkway Gate → Enbridge Toronto Corridor (TRP.TO, ENB.TO).",
+    },
+    ("napanee generating station", "ON"): {
+        "owners": "Atura Power / Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "900 MW combined-cycle gas plant. Fed via TC Canadian Mainline Eastern Triangle (Parkway–Iroquois trunk) → Enbridge Eastern Delivery (TRP.TO, ENB.TO).",
     },
     ("lennox generating station", "ON"): {
         "owners": "Ontario Power Generation Inc. (Crown, 100%)",
         "tickers": "",
-        "notes": "4 oil/natural-gas peaking units (2,100 MW total)",
+        "notes": "2,100 MW dual-fuel (oil/natural gas) peaking station (4 units). Fed via TC Canadian Mainline Eastern Triangle (Parkway–Iroquois trunk) → Enbridge Eastern Delivery (TRP.TO, ENB.TO).",
     },
     ("greenfield energy centre", "ON"): {
         "owners": "Mitsui & Co. (50%), Calpine Corp. (50%)",
         "tickers": "8031.T",
-        "notes": "1,038 MW combined-cycle gas plant supplied from Dawn Hub corridor",
+        "notes": "1,038 MW combined-cycle gas plant. Fed via Enbridge Dawn Storage Hub & TC Mainline / Great Lakes / US Interconnects (ENB.TO, TRP.TO).",
     },
     ("st. clair energy centre", "ON"): {
         "owners": "Invenergy Services / JV Partners",
         "tickers": "",
-        "notes": "2 gas turbine units (584 MW total) near Dawn Hub",
+        "notes": "584 MW combined-cycle gas plant (2 units). Fed via Enbridge Dawn Storage Hub & TC Mainline / Great Lakes / US Interconnects (ENB.TO, TRP.TO).",
+    },
+    ("brighton beach generating station", "ON"): {
+        "owners": "Atura Power / Ontario Power Generation Inc. (Crown, 100%)",
+        "tickers": "",
+        "notes": "580–607 MW combined-cycle gas plant. Fed via Enbridge Dawn Storage Hub & TC Mainline / Great Lakes / US Interconnects (ENB.TO, TRP.TO).",
     },
 }
+
+DOWNSTREAM_GAS_LINKS: dict[str, tuple[list[str], str]] = {
+    "enb_13368387723b": (
+        ["Goreway (915 MW, CPX.TO)", "Halton Hills (683-711 MW)", "York Energy Centre (~500 MW, CPX.TO)", "Portlands Energy Centre (550 MW)"],
+        "Dawn-Parkway 225 km backbone -> Parkway & Maple Gates -> Enbridge GTA/Toronto gas generators",
+    ),
+    "enb_adab5d03398f": (
+        ["Goreway (915 MW, CPX.TO)", "Halton Hills (683-711 MW)", "York Energy Centre (~500 MW, CPX.TO)", "Portlands Energy Centre (550 MW)"],
+        "Parkway Gate -> Enbridge GTA & Toronto Waterfront dispatchable gas plants",
+    ),
+    "tc_node_parkway": (
+        ["Goreway (915 MW, CPX.TO)", "Halton Hills (683-711 MW)", "York Energy Centre (~500 MW, CPX.TO)", "Portlands Energy Centre (550 MW)"],
+        "TC Mainline / Dawn-Parkway Parkway custody gate -> GTA West & Toronto Waterfront gas fleet",
+    ),
+    "tc_node_maple": (
+        ["Goreway (915 MW, CPX.TO)", "Halton Hills (683-711 MW)", "York Energy Centre (~500 MW, CPX.TO)"],
+        "TC Mainline Maple Gate -> Enbridge GTA Distribution -> Peel-Halton & York peakers",
+    ),
+    "tc_node_kirkwall": (
+        ["Goreway (915 MW, CPX.TO)", "Halton Hills (683-711 MW)", "York Energy Centre (~500 MW, CPX.TO)"],
+        "TC Mainline Kirkwall interconnect feeding Dawn-Parkway & GTA West peaking gas units",
+    ),
+    "tc_mainline_eastern_triangle": (
+        ["Napanee Generating Station (900 MW)", "Lennox Generating Station (2,100 MW)"],
+        "TC Mainline Eastern Triangle (Parkway-Iroquois trunk) -> Enbridge Eastern Delivery -> Napanee & Lennox",
+    ),
+    "tc_node_iroquois": (
+        ["Napanee Generating Station (900 MW)", "Lennox Generating Station (2,100 MW)"],
+        "Iroquois eastern custody hub anchoring Eastern Ontario gas/dual-fuel peakers",
+    ),
+    "enb_34d0c7ea2b92": (
+        ["Greenfield Energy Centre (1,038 MW, 8031.T)", "St. Clair Energy Centre (584 MW)", "Brighton Beach Generating Station (580-607 MW)"],
+        "Enbridge Dawn Storage Hub & Great Lakes interconnects -> Southwestern Ontario CCGT fleet",
+    ),
+    "tc_node_dawn_hub": (
+        ["Greenfield Energy Centre (1,038 MW, 8031.T)", "St. Clair Energy Centre (584 MW)", "Brighton Beach Generating Station (580-607 MW)"],
+        "TC Mainline / Dawn Storage interconnect -> Southwestern Ontario gas generation",
+    ),
+    "tc_mainline_dawn_niagara_export": (
+        ["Greenfield Energy Centre (1,038 MW, 8031.T)", "St. Clair Energy Centre (584 MW)", "Brighton Beach Generating Station (580-607 MW)"],
+        "Dawn-Kirkwall-Niagara corridor linking Southwestern Ontario CCGTs & US border flows",
+    ),
+}
+
+
+def attach_downstream_gas_links(row_id: str, props: dict) -> dict:
+    link = DOWNSTREAM_GAS_LINKS.get(row_id)
+    if link:
+        props["downstream_power_plants"] = link[0]
+        props["gas_electric_links"] = link[1]
+    return props
 
 
 def normalize_region(state_name: str) -> str:
@@ -536,10 +617,12 @@ def build_gas_infrastructure(enbridge_obj: dict, tc_obj: dict, now_iso: str) -> 
             name,
             existing_ticker=str(props.get("ticker") or "ENB"),
         )
+        row_id = str(props.get("id") or stable_id("enb", idx, name))
+        props = attach_downstream_gas_links(row_id, props)
         kind = "hub" if geom.get("type") == "Point" else "pipeline"
         rows.append(
             {
-                "id": str(props.get("id") or stable_id("enb", idx, name)),
+                "id": row_id,
                 "name": name,
                 "system": str(props.get("system") or "Enbridge Core Network"),
                 "asset_kind": kind,
@@ -571,9 +654,11 @@ def build_gas_infrastructure(enbridge_obj: dict, tc_obj: dict, now_iso: str) -> 
             operator,
             existing_ticker=str(props.get("tickers") or "TRP.TO,TRP"),
         )
+        row_id = str(props.get("id") or stable_id("tc", idx, name))
+        props = attach_downstream_gas_links(row_id, props)
         rows.append(
             {
-                "id": str(props.get("id") or stable_id("tc", idx, name)),
+                "id": row_id,
                 "name": name,
                 "system": str(props.get("system") or "TC Canadian Mainline"),
                 "asset_kind": str(props.get("asset_kind") or ("interconnect" if geom.get("type") == "Point" else "pipeline")),
@@ -810,9 +895,22 @@ def main() -> None:
     bruce = conn.execute(
         "SELECT name, mw, unit_count, status, operator, owners, tickers, notes FROM plants WHERE name LIKE 'Bruce nuclear%'"
     ).fetchone()
+    darlington = conn.execute(
+        "SELECT name, mw, unit_count, status, notes FROM plants WHERE name LIKE 'Darlington nuclear%'"
+    ).fetchone()
     pickering = conn.execute(
         "SELECT name, mw, unit_count, status, owners, tickers, notes FROM plants WHERE name LIKE 'Pickering nuclear%'"
     ).fetchone()
+    on_gas_rows = conn.execute(
+        """SELECT name, mw, tickers, notes FROM plants WHERE region='ON' AND (
+            name LIKE 'Goreway%' OR name LIKE 'Halton Hills%' OR name LIKE 'York Energy%' OR
+            name LIKE 'Portlands%' OR name LIKE 'Napanee%' OR name LIKE 'Lennox%' OR
+            name LIKE 'Greenfield%' OR name LIKE 'St. Clair%' OR name LIKE 'Brighton Beach%'
+        ) ORDER BY mw DESC"""
+    ).fetchall()
+    gas_links_cnt = conn.execute(
+        "SELECT COUNT(*) FROM gas_infrastructure WHERE properties_json LIKE '%downstream_power_plants%'"
+    ).fetchone()[0]
     top_on = conn.execute(
         "SELECT name, fuel, mw, unit_count, status, tickers FROM plants WHERE region='ON' ORDER BY mw DESC LIMIT 12"
     ).fetchall()
@@ -824,14 +922,18 @@ def main() -> None:
     assert enb_cnt == 14, f"Expected 14 Enbridge corridors, got {enb_cnt}"
     assert tc_cnt == 16, f"Expected 16 TC Mainline segments/nodes, got {tc_cnt}"
     assert gl_cnt == 0, f"Expected grid_layers cleared, got {gl_cnt}"
-    assert bruce and bruce[2] == 8 and 6232 <= bruce[1] <= 6550 and "TRP.TO" in (bruce[6] or ""), f"Bruce check failed: {bruce}"
-    assert pickering and pickering[2] == 4 and 2064 <= pickering[1] <= 2100 and pickering[3] == "refurbishment", f"Pickering check failed: {pickering}"
+    assert bruce and bruce[2] == 8 and 6232 <= bruce[1] <= 6550 and "TRP.TO" in (bruce[6] or "") and "~30% of Ontario electricity" in (bruce[7] or ""), f"Bruce check failed: {bruce}"
+    assert darlington and darlington[2] == 4 and "March 2026" in (darlington[4] or ""), f"Darlington check failed: {darlington}"
+    assert pickering and pickering[2] == 4 and 2064 <= pickering[1] <= 2100 and pickering[3] == "refurbishment" and "September 2026" in (pickering[6] or ""), f"Pickering check failed: {pickering}"
+    assert len(on_gas_rows) == 9 and all(("TC Mainline" in (r[3] or "") or "TC Canadian Mainline" in (r[3] or "")) and "Enbridge" in (r[3] or "") for r in on_gas_rows), f"Ontario gas dependency check failed: {on_gas_rows}"
+    assert gas_links_cnt == 10, f"Expected 10 gas_infrastructure downstream links, got {gas_links_cnt}"
 
     print(f"Seeded SQL: {SEED_SQL.name} ({len(statements)} stmts, max_stmt={max_stmt} B)")
-    print(f"Counts: raw_units={raw_unit_count} -> stations={p_cnt}, tx={tx_cnt}, subs={sub_cnt}, dcs={dc_cnt}, gas={gas_cnt} (enbridge={enb_cnt}, tc_mainline={tc_cnt}), grid_layers={gl_cnt}")
+    print(f"Counts: raw_units={raw_unit_count} -> stations={p_cnt}, tx={tx_cnt}, subs={sub_cnt}, dcs={dc_cnt}, gas={gas_cnt} (enbridge={enb_cnt}, tc_mainline={tc_cnt}, downstream_links={gas_links_cnt}), grid_layers={gl_cnt}")
     print("Bruce audit:", bruce)
+    print("Darlington audit:", darlington)
     print("Pickering audit:", pickering)
-    print("Top ON stations:", top_on)
+    print(f"ON gas plants audited: {len(on_gas_rows)}")
 
 
 if __name__ == "__main__":

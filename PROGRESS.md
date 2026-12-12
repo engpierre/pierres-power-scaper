@@ -62,6 +62,54 @@
   - `GET https://pierrepowerscraper.ca/api/health` -> HTTP `200`; authenticated `GET https://pierrepowerscraper.ca/api/snapshot` -> HTTP `200` (`Pickering = 2064 MW / 4 units`); `pierre-power-scraper.pages.dev` -> unreachable (`getaddrinfo failed`); `POST /api/auth` -> HTTP `429` throttle enforced; headless Chromium PIN unlock rendered `1 837` / `344.8 GW` / `190` / `43` / `30` / `30` with `0` page errors.
   - **Git Commit (Step 1 & Step 2):** `2a428eb` (`feat(worker): Step 1 & 2 domain cutover, auth rate limiting, multi-unit D1 normalization & TC Mainline`).
 
+### Step 3 — Split Topology/Live Endpoints & 0.5-Degree Cached HIFLD GIS Proxy (2026-12-11)
+- **Split Authenticated Endpoints (`src/index.js`, Worker Version `52dde0ce-b92d-49de-bede-cad3b23a38b2`):**
+  - `GET /api/topology` (authenticated via `ps_session` or Bearer, `Cache-Control: private, max-age=86400, must-revalidate`, deterministic ETag `"topo-b16afc53a80a822a76589e8e"`): returns `plants` (`1,837`), `transmission_lines` (`190`), `substations` (`43`), `datacenters` (`30`), plus separate `enbridge` (`14`) and `tc_mainline` (`16`) GeoJSON FeatureCollections (`1,460,390` bytes on `200`, `0` bytes on `304 Not Modified`).
+  - `GET /api/live` (authenticated, `Cache-Control: private, max-age=60`): returns lightweight telemetry, `daily_brief`, `swarm_scores`, `counts`, `ai_status`, and `generated_at` (**`2,047` bytes**, zero static plant/geometry table scans or arrays).
+  - `GET /api/snapshot`: preserved backward-compatible JSON contract untouched for live HUD continuity (`1 837` / `344.8 GW` / `190` / `43` / `30` / `30`, `0` `pageerror`s in Playwright).
+- **0.5-Degree Cached HIFLD Proxy (`src/gis.js` -> `GET /api/gis/hv-lines`):**
+  - Enforces auth before `caches.default` lookup, validates bbox bounds (`<= 4.0°` span -> HTTP `400` otherwise) + optional `min_voltage`, snaps requests onto canonical `0.5°` grid cells cached 7 days (`max-age=604800`) on zone origin keys, deduplicates line features across tiles, and emits `X-Tile-Cache`.
+  - Live checks: unauthenticated `/api/topology`, `/api/live`, `/api/gis/hv-lines` -> all HTTP `401`; Ottawa `0.5°` cell miss->hit (`hits=0,misses=1` -> `hits=1,misses=0`); Niagara–Ontario cell (`89` HIFLD lines) miss->hit (`hits=0,misses=1` -> `hits=1,misses=0`); `> 4°` bbox -> HTTP `400`.
+
+### Step 4 — Weekday 08:15 UTC Cron, 120h Fallback, LKG Telemetry & Future Projects (2026-12-11)
+- **Weekday Cron & Migration (`wrangler.jsonc`, `migrations/0004_future_projects_and_fuel_mix.sql`):**
+  - Switched single Worker Cron trigger to `15 8 * * MON-FRI`; applied `0004` locally & remotely (`future_projects` indexed table + nullable `telemetry_daily.fuel_mix_json`).
+- **Offline `future_projects` Seed (`scripts/fetch_future_projects.py`):**
+  - Validated & seeded `20` curated projects across 4 buckets (`nuclear: 6`, `gas_pipeline: 4`, `generation_storage: 3`, `transmission: 3`, `datacenter_load: 4`) carrying regulatory stages, GeoJSON geometries, `https://` source URLs, and tickers (`TRP.TO`, `ENB.TO`, `H.TO`, `CCO.TO`, `GEV`, `CPX.TO`).
+- **IESO Fuel Mix, LKG Retention & 120h Window (`src/ieso.js`, `src/brief.js`, `src/index.js`):**
+  - Added `fetchIesoFuelMix()` against `PUB_GenOutputbyFuelHourly.xml` (latest `2026-12-10` 24h average: `nuclear: 39.5%`, `gas: 33.2%`, `hydro: 23.9%`, `wind: 3.1%`, `solar: 0.2%`, `biofuel: 0%`, `99.9%` sum).
+  - Verified `mergeLastKnownGoodTelemetry()` preserves prior valid feeds with `carried_forward: true` and original `as_of` on single-feed failure, and `isWithinFreshnessWindow()` (`120h`) keeps Friday runs fresh across weekends and 3-day holidays. *(Note: remote `POST /api/admin/refresh` pending local `ADMIN_REFRESH_TOKEN` or manual Dashboard Cron trigger).*
+
+### Step 5 — Team-Ready Single-Pass HUD Upgrade (2026-12-11)
+- **Decoupled Topology + Live Loader & Proxy GIS (`scripts/build_public_html.py` -> `public/index.html`, `432.6 KB`, Worker Version `43ca021f-4755-48c1-b55e-c733284a43e6`):**
+  - Zero baked JSON, zero PIN hashes, zero `setInterval` timers; post-PIN unlock performs one parallel `GET /api/topology` + `GET /api/live` fetch, manual `↻ Refresh` re-fetches only `GET /api/live`, and zoom `>= 8` transmission lines stream via authenticated `GET /api/gis/hv-lines` (`0` direct `services1.arcgis.com` browser requests).
+- **Quick-View Presets, `Ctrl+K` Search, Dark Halos, Ranked Future Projects & Swarm Drivers:**
+  - Top bar provides 4 synchronized presets (`Live Grid` default, `Future Projects (2027–2032)` dimming active plants to `40%` while holding live KPI at `344.8 GW`, `Gas–Electric Links` showing `30` pipeline/interconnect features, `Corridor Watch` opening Swarm Drivers) plus `Ctrl+K` search (`Bruce C`, `Wesleyville`, `Dawn Hub`, `TRP.TO` all verified opening enriched popups).
+  - Added dark outer halo casings behind HV/gas/future polylines, clickable WCAG-compliant `#map-legend` toggles, `As of YYYY-MM-DD` + Fuel Mix bar on `#grid-brief-card`, `unit_count`/`owners`/`tickers`/`source_url` popups, and non-overlapping `#intel-side-drawer`.
+- **Headless Chromium Verification (`1920x1080` & `1200x800`):**
+  - `0` `pageerror`s, `0` post-unlock `console.error`s, `0` interactive targets `< 24x24px` across topbar/brief/legend, clean non-overlapping drawer geometry at `1200x800`.
+
+### Step 6 — Deterministic Quant Market-Signals Bridge & `/api/snapshot` Retirement (2026-12-11)
+- **Zero-LLM Signals Bridge (`src/signals.js` -> `GET /api/market-signals`, Worker Version `0989a8c2-81db-410f-a70f-acd4dacedce9`):**
+  - Enforces dual auth (`ps_session` cookie or Bearer `ADMIN_REFRESH_TOKEN`, HTTP `401` unauthenticated) with `Cache-Control: private, max-age=300` and scalar-only D1 reads (`0` Workers AI calls; `ai_invoked: false`, `deterministic: true`).
+  - Separates `risk_veto` (`swarm_scores.risk_score >= 75` or `stance === "caution"`, or `future_projects.stage === "paused"`), `tactical_daily` (trailing 5-weekday Ontario gas share / demand / intertie baseline vs. latest, auto-suppressed when `freshness.stale === true`), and `structural_capex` (active MW + `future_projects` MW delta & pipeline milestones, always preserved during staleness) across `43` canonicalized public equity tickers (`TRP.TO`, `ENB.TO`, `H.TO`, `CPX.TO`, `FTS.TO`, `CCO.TO`, `GEV`, `CEG`, `VST`, etc.).
+  - Top-level `freshness` exposes `obs_date`, `brief_date`, `age_hours` (`14.1h` at deploy), `freshness_window_hours: 120`, `weekend_hold: true`, and `stale: false`.
+- **`/api/snapshot` Retirement & Caller Audit (`src/index.js`):**
+  - Audited repo callers: `0` remaining active Worker/HUD/walkthrough callers of `/api/snapshot` (Flask local desktop `web_server.py` / `src/injector.js` / `src/ui.html` untouched).
+  - Retired Worker `GET /api/snapshot` (returns `401` unauthenticated, HTTP `410 Gone` `endpoint_retired` with `/api/topology`, `/api/live`, `/api/market-signals` pointers when authenticated).
+- **Verification (Unit + Live Cloudflare + Playwright):**
+  - Node unit suite (`test_signals_unit.mjs`): verified `canonicalizeTicker`, weekend hold & `>120h` stale `tactical_daily` suppression, paused/high-risk `risk_veto` isolation, `5`-weekday gas-share tailwinds, and Worker `fetch()` Bearer + `ps_session` cookie HTTP `200` + `410` retirement.
+  - Live `https://pierrepowerscraper.ca`: unauthenticated `/api/market-signals` -> `401`, invalid Bearer -> `401`, unauthenticated `/api/snapshot` -> `401`; cookie-authenticated `GET /api/market-signals` -> HTTP `200` (`225.0 ms` cold / `203.9 ms` warm, `43` tickers, `ai_invoked: false`), `GET /api/snapshot` -> HTTP `410`. *(Note: live Bearer token round-trip on prod unexercised because `ADMIN_REFRESH_TOKEN` lives only in Cloudflare Secrets, not local `.env`.)*
+  - Playwright Chromium (`https://pierrepowerscraper.ca`): PIN unlock + all `4` `#team-topbar .preset-pill` clicks succeeded with `0` `pageerror`s, `0` post-unlock `console.error`s, and `0` `/api/snapshot` requests.
+
+### Micro-Patch — 2026 Nuclear Ground Truth & Gas-Electric Upstream Links (2026-12-11)
+- **Nuclear & Ontario Gas Dependency Metadata (`cloudflare_worker/scripts/seed_d1.py`):**
+  - Enriched Bruce Nuclear (`8` CANDU reactors, `6,550 MW`, `~30% of Ontario electricity supply`, `MCR` active, `TRP.TO,TRP`), Darlington Nuclear (`4` CANDU units, `~20% of Ontario electricity`, March 2026 Unit 4 return), and Pickering Nuclear (`4` units / `2,064 MW`, `refurbishment`, Pickering A Units 1–4 permanently retired, Pickering B Units 5–8 offline since September 2026).
+  - Tagged all `9` major Ontario gas stations (`Goreway`, `Halton Hills`, `York Energy Centre`, `Portlands Energy Centre`, `Napanee`, `Lennox`, `Greenfield`, `St. Clair`, `Brighton Beach`) with upstream TC Canadian Mainline / Dawn–Parkway / Enbridge gate dependency notes, and attached `downstream_power_plants` / `gas_electric_links` across `10` core Enbridge and TC Mainline `gas_infrastructure` records.
+- **D1 Re-Seed & Production Verification (`power-scraper-db`):**
+  - Verified all `5` LineStrings in `tc_mainline.geojson` stay overland; re-generated `seed.sql` (`41` queries, max `43,973 B`) and applied to both local and remote D1 (`12,812` rows written, `1.76 MB`).
+  - Verified remote D1 + live `https://pierrepowerscraper.ca`: `/api/topology` (`200`, `1,837` plants, `10` downstream-linked gas records), `/api/market-signals` (`200`, `ai_invoked: false`, `43` tickers), `/api/snapshot` (`410 endpoint_retired`), and Playwright PIN unlock + preset switches (`0` `pageerror`s, `0` post-unlock `console.error`s).
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis

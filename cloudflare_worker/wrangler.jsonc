@@ -14,7 +14,7 @@
     }
   },
   "triggers": {
-    "crons": ["15 11 * * *"]
+    "crons": ["15 8 * * MON-FRI"]
   },
   "routes": [
     { "pattern": "pierrepowerscraper.ca", "custom_domain": true },

@@ -2647,16 +2647,184 @@ svg.leaflet-image-layer.leaflet-interactive path {
       50% { opacity: 0.45; transform: scale(0.85); }
     }
 
-    /* Live IESO Telemetry & Daily Grid Brief Card (Pass 2) */
-    .grid-brief-card {
+    /* === Step 5 Team-Ready HUD Extensions (WCAG 2.2 AA High-Contrast) === */
+    .drawer-tab-panels > [role="tabpanel"][hidden] {
+      pointer-events: none;
+      z-index: 0;
+    }
+    .drawer-tab-panels > [role="tabpanel"]:not([hidden]) {
+      position: relative;
+      z-index: 2;
+    }
+    .team-topbar {
       position: fixed;
       top: 12px;
-      right: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 260px);
+      padding: 5px 8px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(16px);
+      color: #f8fafc;
+    }
+    .team-topbar[hidden] { display: none; }
+    .preset-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .preset-group::-webkit-scrollbar { display: none; }
+    .preset-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-block-size: 30px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .preset-pill:hover {
+      border-color: #38bdf8;
+      color: #ffffff;
+      background: rgba(14, 116, 144, 0.35);
+    }
+    .preset-pill.active {
+      background: #0284c7;
+      border-color: #7dd3fc;
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.45);
+    }
+    .preset-pill:focus-visible,
+    .global-search-item:focus-visible,
+    .brief-refresh-btn:focus-visible,
+    .legend-row:focus-visible,
+    .fp-cat-chip:focus-visible,
+    .fp-card:focus-visible,
+    .intel-close-btn:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .global-search-wrap {
+      position: relative;
+      flex: 0 1 250px;
+      min-width: 175px;
+    }
+    .global-search-input {
+      width: 100%;
+      min-block-size: 30px;
+      padding: 4px 44px 4px 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: rgba(2, 6, 23, 0.85);
+      color: #f8fafc;
+      font: inherit;
+      font-size: 12px;
+    }
+    .global-search-input::placeholder { color: #94a3b8; }
+    .global-search-icon {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 12px;
+      pointer-events: none;
+    }
+    .global-search-kbd {
+      position: absolute;
+      right: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      background: rgba(30, 41, 59, 0.9);
+      color: #cbd5e1;
+      font-size: 10px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    .global-search-results {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: min(390px, 92vw);
+      max-height: 360px;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.98);
+      border: 1px solid rgba(148, 163, 184, 0.48);
+      border-radius: 10px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85);
+      padding: 5px;
+      z-index: 9200;
+    }
+    .global-search-results[hidden] { display: none; }
+    .global-search-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #f8fafc;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      min-block-size: 36px;
+    }
+    .global-search-item:hover,
+    .global-search-item.kb-active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .search-kind-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      margin-right: 5px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .search-kind-badge.future { background: rgba(244, 63, 94, 0.2); color: #fda4af; border-color: rgba(244, 63, 94, 0.42); }
+    .search-kind-badge.tc { background: rgba(245, 158, 11, 0.22); color: #fde047; border-color: rgba(245, 158, 11, 0.45); }
+    .search-kind-badge.enbridge { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+
+    /* Live IESO Telemetry & Daily Grid Brief Card */
+    .grid-brief-card {
+      position: fixed;
+      top: 66px;
+      right: 12px;
       width: 344px;
-      max-width: calc(100vw - 110px);
+      max-width: calc(100vw - 24px);
       z-index: 8400;
       background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(148, 163, 184, 0.35);
+      border: 1px solid rgba(148, 163, 184, 0.38);
       border-radius: 12px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
       backdrop-filter: blur(16px);
@@ -2668,54 +2836,80 @@ svg.leaflet-image-layer.leaflet-interactive path {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 8px 11px;
+      gap: 6px;
+      padding: 7px 10px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.18);
       background: rgba(15, 23, 42, 0.98);
     }
     .grid-brief-toggle {
-      width: 100%;
-      min-block-size: 30px;
+      flex: 1 1 auto;
+      min-block-size: 28px;
       background: transparent;
       border: 0;
       color: #f8fafc;
       font: inherit;
       font-weight: 700;
-      font-size: 12.5px;
+      font-size: 12px;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       text-align: left;
       padding: 0;
     }
     .grid-brief-badge {
       display: inline-flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 5px;
       font-size: 10.5px;
       font-weight: 700;
       color: #38bdf8;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.25px;
       text-transform: uppercase;
     }
-    .grid-brief-stale {
-      background: rgba(148, 163, 184, 0.18);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.35);
+    .brief-asof-badge {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.42);
       border-radius: 999px;
       padding: 1px 6px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: none;
     }
+    .grid-brief-stale {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: none;
+    }
+    .brief-refresh-btn {
+      flex: 0 0 auto;
+      min-block-size: 26px;
+      min-inline-size: 26px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .brief-refresh-btn:hover { border-color: #38bdf8; color: #ffffff; background: rgba(2, 132, 199, 0.35); }
     .grid-brief-body {
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 58vh;
+      max-height: 55vh;
       overflow-y: auto;
     }
     .grid-brief-body[hidden] { display: none; }
@@ -2736,9 +2930,39 @@ svg.leaflet-image-layer.leaflet-interactive path {
       color: #38bdf8;
       font-variant-numeric: tabular-nums;
     }
-    .brief-kpi-lbl {
+    .brief-kpi-lbl { font-size: 10.5px; color: #cbd5e1; }
+    .brief-fuel-mix-wrap {
+      background: rgba(30, 41, 59, 0.58);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .brief-fuel-mix-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       font-size: 10.5px;
+      font-weight: 700;
       color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+    .brief-fuel-bar {
+      display: flex;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(2, 6, 23, 0.8);
+      gap: 1px;
+      margin-bottom: 5px;
+    }
+    .brief-fuel-seg { height: 100%; }
+    .brief-fuel-labels {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      font-size: 10.5px;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
     }
     .brief-interties {
       display: grid;
@@ -2788,6 +3012,235 @@ svg.leaflet-image-layer.leaflet-interactive path {
       justify-content: space-between;
       gap: 6px;
     }
+
+    /* Ranked Future Projects & Swarm Drivers Side Drawer */
+    .intel-side-drawer {
+      position: fixed;
+      top: 66px;
+      right: 368px;
+      width: min(380px, calc(100vw - 388px));
+      max-height: calc(100vh - 148px);
+      z-index: 8550;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(18px);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .intel-side-drawer[hidden] { display: none; }
+    .intel-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(2, 6, 23, 0.65);
+    }
+    .intel-drawer-title { font-size: 13px; font-weight: 800; color: #f8fafc; margin: 0; }
+    .intel-close-btn {
+      min-block-size: 28px;
+      min-inline-size: 28px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .intel-drawer-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .fp-cat-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .fp-cat-chip {
+      min-block-size: 26px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.36);
+      background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .fp-cat-chip.active {
+      background: #e11d48;
+      border-color: #fda4af;
+      color: #ffffff;
+    }
+    .fp-card {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.72);
+      color: #f8fafc;
+      font: inherit;
+      cursor: pointer;
+    }
+    .fp-card:hover {
+      border-color: #fb7185;
+      background: rgba(51, 65, 85, 0.85);
+    }
+    .fp-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .fp-card-name { font-size: 12px; font-weight: 700; color: #ffffff; line-height: 1.3; }
+    .fp-mw-pill {
+      flex: 0 0 auto;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .fp-mw-pill.load {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.45);
+    }
+    .fp-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
+    .ticker-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde047;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      letter-spacing: 0.2px;
+    }
+    .stage-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.38);
+    }
+    .stage-pill.paused {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+    .swarm-stance-pill {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-left: 4px;
+    }
+    .swarm-stance-pill.bullish { background: rgba(16, 185, 129, 0.26); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.55); }
+    .swarm-stance-pill.watch { background: rgba(245, 158, 11, 0.24); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.55); }
+    .swarm-stance-pill.caution { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+    .swarm-stance-pill.neutral { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.45); }
+
+    /* Hollow double-ring Future Project map markers */
+    .fp-marker-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .fp-ring-outer {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2.5px dashed #fb7185;
+      background: rgba(2, 6, 23, 0.88);
+      box-shadow: 0 0 0 2px rgba(2, 6, 23, 0.95), 0 0 10px rgba(251, 113, 133, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fp-ring-inner {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid #f8fafc;
+      background: transparent;
+    }
+    .fp-ring-paused {
+      border-color: #ef4444;
+      background: rgba(127, 29, 29, 0.95);
+      font-size: 11px;
+      line-height: 1;
+    }
+    .fp-marker-pill {
+      margin-top: 2px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(2, 6, 23, 0.92);
+      border: 1px solid rgba(248, 250, 252, 0.42);
+      color: #f8fafc;
+      font-size: 9.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Clickable Legend Buttons */
+    .legend-row {
+      width: 100%;
+      min-block-size: 24px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .legend-row:hover {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .legend-row.dimmed { opacity: 0.45; }
+
     .facility-actions {
       margin-top: 9px;
       padding-top: 8px;
@@ -2817,18 +3270,49 @@ svg.leaflet-image-layer.leaflet-interactive path {
       background: rgba(3, 105, 161, 0.45);
       color: #ffffff !important;
     }
+
+    @media (max-width: 1280px) {
+      .team-topbar {
+        max-width: calc(100vw - 210px);
+        gap: 6px;
+      }
+      .global-search-wrap { min-width: 145px; flex: 0 1 190px; }
+      .grid-brief-card { width: 310px; }
+      .intel-side-drawer {
+        top: 114px;
+        right: 12px;
+        width: min(350px, calc(100vw - 24px));
+        max-height: calc(100vh - 196px);
+      }
+    }
     @media (max-width: 768px) {
+      .team-topbar {
+        top: 8px;
+        left: 8px;
+        right: 52px;
+        transform: none;
+        max-width: none;
+        flex-wrap: wrap;
+      }
+      .global-search-wrap { flex: 1 1 100%; }
       .grid-brief-card {
-        top: 58px;
-        left: 10px;
-        right: 54px;
+        top: 102px;
+        left: 8px;
+        right: 8px;
         width: auto;
         max-width: none;
+      }
+      .intel-side-drawer {
+        top: 102px;
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-height: calc(100vh - 180px);
       }
       .map-legend {
         bottom: 78px;
         right: 10px;
-        max-width: 220px;
+        max-width: 225px;
       }
     }
 
@@ -2876,6 +3360,21 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </div>
   </dialog>
 
+  <header id="team-topbar" class="team-topbar" aria-label="Quick views and global search" hidden>
+    <div class="preset-group" role="group" aria-label="Team Quick-View Presets">
+      <button type="button" class="preset-pill active" id="preset-live_grid" aria-pressed="true" onclick="applyQuickViewPreset('live_grid')">⚡ Live Grid</button>
+      <button type="button" class="preset-pill" id="preset-future_projects" aria-pressed="false" onclick="applyQuickViewPreset('future_projects')">🚧 Future Projects (2027–2032)</button>
+      <button type="button" class="preset-pill" id="preset-gas_electric" aria-pressed="false" onclick="applyQuickViewPreset('gas_electric')">🔥 Gas–Electric Links</button>
+      <button type="button" class="preset-pill" id="preset-corridor_watch" aria-pressed="false" onclick="applyQuickViewPreset('corridor_watch')">🛰️ Corridor Watch</button>
+    </div>
+    <div class="global-search-wrap">
+      <label for="hud-global-search" class="visually-hidden">Search active plants, future projects, gas corridors, and tickers</label>
+      <span class="global-search-icon" aria-hidden="true">🔍</span>
+      <input type="search" id="hud-global-search" class="global-search-input" placeholder="Search plant, project, ticker..." autocomplete="off" aria-expanded="false" aria-controls="hud-global-search-results" />
+      <span class="global-search-kbd" aria-hidden="true">Ctrl+K</span>
+      <div id="hud-global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div>
+    </div>
+  </header>
   <!-- Interactive Map Landmark & Accessible Pan Controls -->
   <main id="map-main" tabindex="-1">
     <h1 class="visually-hidden">Pierre's Power Scraper — North American Grid Telemetry &amp; Intelligence</h1>
@@ -2890,11 +3389,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="grid-brief-head">
         <button type="button" id="grid-brief-toggle-btn" class="grid-brief-toggle" aria-expanded="true" aria-controls="grid-brief-body" onclick="toggleGridBrief()">
           <span class="grid-brief-badge">
-            <span>IESO Live + AI Grid Brief</span>
-            <span id="grid-brief-stale-badge" class="grid-brief-stale" hidden>Previous Brief</span>
+            <span>IESO Live + AI Brief</span>
+            <span id="brief-asof-badge" class="brief-asof-badge">As of --</span>
+            <span id="grid-brief-stale-badge" class="grid-brief-stale" hidden>Fallback Brief</span>
           </span>
           <span id="grid-brief-arrow" aria-hidden="true">&#9662;</span>
         </button>
+        <button type="button" id="brief-refresh-btn" class="brief-refresh-btn" onclick="refreshLiveBrief()" aria-label="Refresh live telemetry and daily brief">↻ Refresh</button>
       </div>
       <div id="grid-brief-body" class="grid-brief-body">
         <div class="brief-kpis">
@@ -2907,6 +3408,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
             <div class="brief-kpi-lbl">24h Peak Demand</div>
           </div>
         </div>
+        <div class="brief-fuel-mix-wrap" id="brief-fuel-mix-wrap">
+          <div class="brief-fuel-mix-head">
+            <span>Ontario Fuel Mix Share (24h Avg)</span>
+            <span id="brief-fuel-asof">--</span>
+          </div>
+          <div class="brief-fuel-bar" id="brief-fuel-bar" aria-hidden="true"></div>
+          <div class="brief-fuel-labels" id="brief-fuel-labels">Awaiting weekday 08:15 UTC fuel-mix ingest</div>
+        </div>
         <div class="brief-interties" id="brief-interties-grid"></div>
         <div id="brief-ai-section">
           <p class="brief-headline" id="brief-headline"></p>
@@ -2916,29 +3425,35 @@ svg.leaflet-image-layer.leaflet-interactive path {
         </div>
         <div class="brief-footer">
           <span id="brief-synced-footer">Synced --</span>
-          <span>IESO + Workers AI</span>
+          <span>MON-FRI 08:15 UTC • Workers AI</span>
         </div>
       </div>
     </section>
-    <section id="map-legend" class="map-legend" aria-label="Map legend">
+
+    <aside id="intel-side-drawer" class="intel-side-drawer" aria-label="Future Projects and Swarm Intelligence Drawer" hidden>
+      <div class="intel-drawer-head">
+        <h2 id="intel-drawer-title" class="intel-drawer-title">Future Projects</h2>
+        <button type="button" id="intel-drawer-close" class="intel-close-btn" onclick="closeIntelDrawer()" aria-label="Close intelligence drawer">✕ Close</button>
+      </div>
+      <div id="intel-drawer-body" class="intel-drawer-body"></div>
+    </aside>
+    <section id="map-legend" class="map-legend" aria-label="Interactive map legend">
       <button type="button" id="legend-toggle-btn" class="legend-toggle-btn" aria-expanded="true" aria-controls="legend-body" onclick="toggleLegend()">
-        <span>Map Legend</span>
+        <span>Map Legend (Click to Toggle)</span>
         <span id="legend-arrow" aria-hidden="true">&#9662;</span>
       </button>
       <div id="legend-body" class="legend-body">
         <div class="legend-group-title">Lines &amp; Corridors</div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#bae6fd;"></span></span><span>765 / 735 kV Spine</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#38bdf8;"></span></span><span>500 kV Backbone</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#60a5fa;"></span></span><span>345 kV Intertie</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#818cf8;"></span></span><span>230 kV Regional</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#e879f9; border-top-style:dashed;"></span></span><span>HVDC Intertie</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-line" style="border-color:#10b981; border-top-style:dashed;"></span></span><span>Pipelines (Enbridge)</span></div>
+        <button type="button" class="legend-row" data-legend-key="lines" aria-pressed="true" onclick="handleLegendClick('lines', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#bae6fd;"></span></span><span>765 / 735 / 500 kV HV Spine</span></button>
+        <button type="button" class="legend-row" data-legend-key="hvdc" aria-pressed="true" onclick="handleLegendClick('hvdc', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#e879f9; border-top-style:dashed;"></span></span><span>HVDC Intertie</span></button>
+        <button type="button" class="legend-row" data-legend-key="tcMainline" aria-pressed="false" onclick="handleLegendClick('tcMainline', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#f59e0b;"></span></span><span>TC Canadian Mainline (14,123 km)</span></button>
+        <button type="button" class="legend-row" data-legend-key="enbridge" aria-pressed="false" onclick="handleLegendClick('enbridge', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#10b981; border-top-style:dashed;"></span></span><span>Enbridge Gas Corridors</span></button>
+        <button type="button" class="legend-row" data-legend-key="futureProjects" aria-pressed="false" onclick="handleLegendClick('futureProjects', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#fb7185; border-top-style:dashed;"></span></span><span>Future Projects (2027–2032)</span></button>
         <div class="legend-group-title">Assets</div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#f97316;"></span></span><span>Gas Plant (Orange only)</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#06b6d4;"></span></span><span>Hydro / <span style="color:#c084fc;">Nuclear</span> Plant</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-diamond"></span></span><span>Bulk Substation</span></div>
-        <div class="legend-row"><span class="legend-swatch" aria-hidden="true">🖥️</span><span>Hyperscale Datacenter</span></div>
-        <div class="legend-row"><span class="legend-swatch"><span class="legend-dot" style="background:#0f172a; border:2px solid #38bdf8;"></span></span><span>Plant Cluster (click to zoom)</span></div>
+        <button type="button" class="legend-row" data-legend-key="gas" aria-pressed="true" onclick="handleLegendClick('gas', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#f97316;"></span></span><span>Gas Plant (Orange)</span></button>
+        <button type="button" class="legend-row" data-legend-key="hydroNuclear" aria-pressed="true" onclick="handleLegendClick('hydroNuclear', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#06b6d4;"></span></span><span>Hydro / <span style="color:#c084fc;">Nuclear</span> Plant</span></button>
+        <button type="button" class="legend-row" data-legend-key="substations" aria-pressed="true" onclick="handleLegendClick('substations', this)"><span class="legend-swatch"><span class="legend-diamond"></span></span><span>Bulk Substation</span></button>
+        <button type="button" class="legend-row" data-legend-key="datacenters" aria-pressed="true" onclick="handleLegendClick('datacenters', this)"><span class="legend-swatch" aria-hidden="true">🖥️</span><span>Hyperscale Datacenter</span></button>
       </div>
     </section>
   </main>
@@ -3038,9 +3553,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
                   <span>🖥️ Datacenters</span>
                   <span style="font-size:11px;">ON</span>
                 </button>
-                <button type="button" class="infra-toggle active" id="sw-enbridge" aria-pressed="true" onclick="toggleMasterLayer('enbridge', this)">
-                  <span>🛢️ Pipelines</span>
-                  <span style="font-size:11px;">ON</span>
+                <button type="button" class="infra-toggle" id="sw-enbridge" aria-pressed="false" onclick="toggleMasterLayer('enbridge', this)">
+                  <span>🛢️ Enbridge Gas</span>
+                  <span style="font-size:11px;">OFF</span>
+                </button>
+                <button type="button" class="infra-toggle" id="sw-tc-mainline" aria-pressed="false" onclick="toggleMasterLayer('tcMainline', this)">
+                  <span>🔥 TC Mainline</span>
+                  <span style="font-size:11px;">OFF</span>
+                </button>
+                <button type="button" class="infra-toggle" id="sw-future-projects" aria-pressed="false" onclick="toggleMasterLayer('futureProjects', this)">
+                  <span>🚧 Future Projects</span>
+                  <span style="font-size:11px;">OFF</span>
                 </button>
                 <button type="button" class="infra-toggle" id="sw-live-hifld" aria-pressed="false" onclick="toggleLiveHifldSwitch(this)" title="Stream North American transmission lines dynamically from ArcGIS FeatureServer down to street level">
                   <span>🌐 Live ArcGIS Grid</span>
@@ -3292,14 +3815,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   <script>
     // =========================================================================
-    // DECOUPLED WORKER DATA & SERVER-SIDE PIN AUTH
+    // DECOUPLED WORKER DATA & SERVER-SIDE PIN AUTH (Step 5: Topology + Live)
     // =========================================================================
     let PLANTS_DATA = { type: 'FeatureCollection', features: [] };
     let LINES_DATA = { type: 'FeatureCollection', features: [] };
     let SUBSTATIONS_DATA = { type: 'FeatureCollection', features: [] };
     let DATACENTERS_DATA = { type: 'FeatureCollection', features: [] };
     let ENBRIDGE_DATA = { type: 'FeatureCollection', features: [] };
+    let TC_MAINLINE_DATA = { type: 'FeatureCollection', features: [] };
+    let FUTURE_PROJECTS_DATA = { type: 'FeatureCollection', features: [] };
+    let LIVE_STATE = null;
     let SNAPSHOT_META = null;
+    const FEATURE_LAYER_REFS = new Map();
 
     const CA_PROVINCES = new Set(['QC', 'ON', 'AB', 'BC', 'MB', 'SK', 'NB', 'NS', 'NL', 'PE', 'NT', 'NU', 'YT']);
 
@@ -3314,10 +3841,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
     const OPERATOR_SITE_RULES = [
       [/hydro[-\s]quebec/, 'https://www.hydroquebec.com/generation/generating-stations.html'],
-      [/ontario power generation|\bopg\b/, 'https://www.opg.com/'],
+      [/ontario power generation|\bopg\b|atura power/, 'https://www.opg.com/'],
       [/hydro one/, 'https://www.hydroone.com/'],
       [/bruce power/, 'https://www.brucepower.com/'],
       [/enbridge/, 'https://www.enbridge.com/'],
+      [/tc energy|transcanada/, 'https://www.tcenergy.com/'],
+      [/cameco/, 'https://www.cameco.com/'],
       [/new york power authority|\bnypa\b/, 'https://www.nypa.gov/'],
       [/con\s*edison|consolidated edison/, 'https://www.coned.com/'],
       [/national grid/, 'https://www.nationalgridus.com/'],
@@ -3346,12 +3875,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
     ];
 
     function getOfficialSiteUrl(asset) {
-      const direct = [asset?.website, asset?.url]
+      const direct = [asset?.source_url, asset?.website, asset?.url]
         .map(v => typeof v === 'string' ? v.trim() : '')
         .find(v => /^https?:\/\//i.test(v));
       if (direct) return direct;
 
-      const targetRaw = String(asset?.operator || asset?.name || '').trim();
+      const targetRaw = String(asset?.operator || asset?.proponent || asset?.name || '').trim();
       const targetNorm = targetRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       if (targetNorm) {
         for (const [re, siteUrl] of OPERATOR_SITE_RULES) {
@@ -3359,11 +3888,20 @@ svg.leaflet-image-layer.leaflet-interactive path {
         }
       }
 
-      const query = [asset?.name, asset?.operator, 'official']
+      const query = [asset?.name, asset?.operator || asset?.proponent, 'official']
         .map(v => String(v || '').trim())
         .filter(Boolean)
         .join(' ');
       return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+    }
+
+    function formatTickersHtml(tickersCsv) {
+      const list = String(tickersCsv || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (!list.length) return '';
+      return list.map(t => `<span class="ticker-pill">${escHtml(t)}</span>`).join(' ');
     }
 
     function buildFacilityActionsHtml(lat, lon, assetOrName, operatorOpt) {
@@ -3378,19 +3916,28 @@ svg.leaflet-image-layer.leaflet-interactive path {
       const satUrl = `https://www.google.com/maps/@?api=1&map_action=map&center=${latS},${lonS}&zoom=17&basemap=satellite`;
       const panoUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latS},${lonS}`;
       const officialUrl = getOfficialSiteUrl(asset);
+      const officialLabel = asset?.source_url ? 'Regulatory Source' : 'Official Site';
       const osmUrl = `https://www.openstreetmap.org/?mlat=${latS}&mlon=${lonS}#map=16/${latS}/${lonS}`;
       return `
         <div class="facility-actions">
           <a class="facility-act-btn" href="${satUrl}" target="_blank" rel="noopener noreferrer">Satellite</a>
           <a class="facility-act-btn" href="${panoUrl}" target="_blank" rel="noopener noreferrer">Street View</a>
-          <a class="facility-act-btn" href="${escHtml(officialUrl)}" target="_blank" rel="noopener noreferrer">Official Site</a>
+          <a class="facility-act-btn" href="${officialUrl}" target="_blank" rel="noopener noreferrer">${officialLabel}</a>
           <a class="facility-act-btn" href="${osmUrl}" target="_blank" rel="noopener noreferrer">OSM</a>
         </div>`;
     }
 
-    function hydrateSnapshot(snap) {
-      SNAPSHOT_META = snap || null;
-      const rows = Array.isArray(snap?.plants) ? snap.plants : [];
+    function hydrateSplitPayloads(topo, live) {
+      LIVE_STATE = live || {};
+      SNAPSHOT_META = {
+        updated_at: live?.generated_at || topo?.generated_at,
+        counts: { ...(topo?.counts || {}), ...(live?.counts || {}) },
+        telemetry: live?.telemetry || null,
+        daily_brief: live?.daily_brief || null,
+        swarm_scores: Array.isArray(live?.swarm_scores) ? live.swarm_scores : []
+      };
+
+      const rows = Array.isArray(topo?.plants) ? topo.plants : [];
       PLANTS_DATA = {
         type: 'FeatureCollection',
         features: rows.map((r) => {
@@ -3403,9 +3950,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
               id: r.id,
               name: r.name || 'Power Facility',
               capacity_mw: Number(r.mw || 0),
+              unit_count: Number(r.unit_count || 1),
               fuel: r.fuel || 'other',
               status: r.status || 'operating',
               operator: r.operator || '',
+              owners: r.owners || '',
+              tickers: r.tickers || '',
+              notes: r.notes || '',
               state: region,
               state_name: region,
               country: country,
@@ -3414,12 +3965,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
           };
         })
       };
-      const enr = snap?.enrichment || {};
-      LINES_DATA = { type: 'FeatureCollection', features: Array.isArray(enr.transmission_lines) ? enr.transmission_lines : [] };
-      SUBSTATIONS_DATA = { type: 'FeatureCollection', features: Array.isArray(enr.substations) ? enr.substations : [] };
-      DATACENTERS_DATA = { type: 'FeatureCollection', features: Array.isArray(enr.datacenters) ? enr.datacenters : [] };
-      ENBRIDGE_DATA = snap?.enbridge && Array.isArray(snap.enbridge.features)
-        ? snap.enbridge
+      LINES_DATA = { type: 'FeatureCollection', features: Array.isArray(topo?.transmission_lines) ? topo.transmission_lines : [] };
+      SUBSTATIONS_DATA = { type: 'FeatureCollection', features: Array.isArray(topo?.substations) ? topo.substations : [] };
+      DATACENTERS_DATA = { type: 'FeatureCollection', features: Array.isArray(topo?.datacenters) ? topo.datacenters : [] };
+      ENBRIDGE_DATA = topo?.enbridge && Array.isArray(topo.enbridge.features)
+        ? topo.enbridge
+        : { type: 'FeatureCollection', features: [] };
+      TC_MAINLINE_DATA = topo?.tc_mainline && Array.isArray(topo.tc_mainline.features)
+        ? topo.tc_mainline
+        : { type: 'FeatureCollection', features: [] };
+      FUTURE_PROJECTS_DATA = topo?.future_projects && Array.isArray(topo.future_projects.features)
+        ? topo.future_projects
         : { type: 'FeatureCollection', features: [] };
     }
 
@@ -3441,11 +3997,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
       return (rounded > 0 ? `+${rounded}` : String(rounded)) + ' MW';
     }
 
-    function renderGridBriefCard(snap) {
+    function renderGridBriefCard(live) {
       const card = document.getElementById('grid-brief-card');
-      if (!card || !snap) return;
+      if (!card || !live) return;
 
-      const tel = snap.telemetry || {};
+      const tel = live.telemetry || {};
       const ontMw = Number(tel.ontario_demand_mw);
       const peakMw = Number(tel.peak_demand_mw);
       const elOnt = document.getElementById('brief-ontario-mw');
@@ -3464,9 +4020,38 @@ svg.leaflet-image-layer.leaflet-interactive path {
         ].map(([lbl, mw]) => `<div class="brief-tie-pill"><strong>${lbl}</strong><span>${escHtml(formatSignedMw(mw))}</span></div>`).join('');
       }
 
-      const brief = snap.daily_brief;
+      const fm = tel.fuel_mix || null;
+      const fmBar = document.getElementById('brief-fuel-bar');
+      const fmLabels = document.getElementById('brief-fuel-labels');
+      const fmAsof = document.getElementById('brief-fuel-asof');
+      if (fm && fm.share_pct && fmBar && fmLabels) {
+        const parts = [
+          { key: 'nuclear', label: 'Nuclear', col: '#a855f7' },
+          { key: 'gas', label: 'Gas', col: '#f97316' },
+          { key: 'hydro', label: 'Hydro', col: '#06b6d4' },
+          { key: 'wind', label: 'Wind', col: '#14b8a6' },
+          { key: 'solar', label: 'Solar', col: '#eab308' }
+        ];
+        fmBar.innerHTML = parts
+          .filter(p => Number(fm.share_pct[p.key] || 0) > 0)
+          .map(p => `<div class="brief-fuel-seg" style="width:${Number(fm.share_pct[p.key])}%; background:${p.col};" title="${p.label}: ${fm.share_pct[p.key]}%"></div>`)
+          .join('');
+        fmLabels.innerHTML = parts.slice(0, 4)
+          .map(p => `<span><span style="color:${p.col}; font-weight:800;">●</span> ${p.label} <strong>${Number(fm.share_pct[p.key] || 0).toFixed(1)}%</strong></span>`)
+          .join('');
+        if (fmAsof) fmAsof.textContent = fm.obs_date ? `${fm.obs_date}${fm.carried_forward ? ' (LKG)' : ''}` : '--';
+      } else if (fmLabels) {
+        if (fmBar) fmBar.innerHTML = '<div class="brief-fuel-seg" style="width:100%; background:rgba(148,163,184,0.28);"></div>';
+        fmLabels.textContent = 'Fuel mix updates on next weekday 08:15 UTC run.';
+        if (fmAsof) fmAsof.textContent = tel.obs_date || '--';
+      }
+
+      const brief = live.daily_brief;
       const aiSection = document.getElementById('brief-ai-section');
       const staleBadge = document.getElementById('grid-brief-stale-badge');
+      const asofBadge = document.getElementById('brief-asof-badge');
+      const obsDate = tel.obs_date || brief?.brief_date || String(live.generated_at || '').slice(0, 10) || '--';
+      if (asofBadge) asofBadge.textContent = `As of ${obsDate}`;
       if (brief && aiSection) {
         aiSection.hidden = false;
         if (staleBadge) staleBadge.hidden = !brief.stale;
@@ -3481,7 +4066,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
       const footerEl = document.getElementById('brief-synced-footer');
       if (footerEl) {
-        const ts = String(snap.updated_at || tel.obs_date || '').replace('T', ' ').slice(0, 16);
+        const ts = String(live.generated_at || tel.obs_date || '').replace('T', ' ').slice(0, 16);
         footerEl.textContent = ts ? `Synced ${ts} UTC` : 'Synced';
       }
 
@@ -3490,6 +4075,47 @@ svg.leaflet-image-layer.leaflet-interactive path {
         toggleGridBrief(false);
       } else {
         toggleGridBrief(true);
+      }
+    }
+
+    async function refreshLiveBrief() {
+      const btn = document.getElementById('brief-refresh-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '↻ Syncing...';
+      }
+      try {
+        const res = await fetch('/api/live', { credentials: 'same-origin' });
+        if (res.status === 401) {
+          await lockHUD();
+          return;
+        }
+        if (!res.ok) throw new Error(`live_http_${res.status}`);
+        const live = await res.json();
+        LIVE_STATE = live;
+        if (SNAPSHOT_META) {
+          SNAPSHOT_META.updated_at = live.generated_at;
+          SNAPSHOT_META.telemetry = live.telemetry;
+          SNAPSHOT_META.daily_brief = live.daily_brief;
+          SNAPSHOT_META.swarm_scores = live.swarm_scores || [];
+        }
+        renderGridBriefCard(live);
+        renderSwarmDockBadges();
+        if (typeof currentIntelMode !== 'undefined' && currentIntelMode === 'swarm') {
+          openSwarmDriversDrawer(activeSwarmCorridorId || null);
+        }
+        if (typeof announceStatus === 'function') {
+          announceStatus('Live IESO telemetry and daily grid brief refreshed');
+        }
+      } catch (e) {
+        if (typeof announceStatus === 'function') {
+          announceStatus('Failed to refresh live grid brief');
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '↻ Refresh';
+        }
       }
     }
 
@@ -3528,18 +4154,28 @@ svg.leaflet-image-layer.leaflet-interactive path {
       feedback.textContent = "";
     }
 
-    async function loadProtectedSnapshot() {
-      const res = await fetch('/api/snapshot', { credentials: 'same-origin' });
-      if (res.status === 401) return false;
-      if (!res.ok) throw new Error(`snapshot_http_${res.status}`);
-      const snap = await res.json();
-      hydrateSnapshot(snap);
+    async function loadProtectedHudData() {
+      const [topoRes, liveRes] = await Promise.all([
+        fetch('/api/topology', { credentials: 'same-origin' }),
+        fetch('/api/live', { credentials: 'same-origin' })
+      ]);
+      if (topoRes.status === 401 || liveRes.status === 401) return false;
+      if (!topoRes.ok) throw new Error(`topology_http_${topoRes.status}`);
+      if (!liveRes.ok) throw new Error(`live_http_${liveRes.status}`);
+      const [topo, live] = await Promise.all([topoRes.json(), liveRes.json()]);
+      hydrateSplitPayloads(topo, live);
+
       overlay.classList.add('unlocked');
       if (overlay.close) {
         try { overlay.close(); } catch(e) {}
       }
+      const topbar = document.getElementById('team-topbar');
+      if (topbar) topbar.hidden = false;
+
       initMap();
-      renderGridBriefCard(snap);
+      applyQuickViewPreset('live_grid');
+      renderGridBriefCard(live);
+      renderSwarmDockBadges();
       return true;
     }
 
@@ -3553,8 +4189,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
         });
         if (res.ok) {
           feedback.style.color = "var(--emerald)";
-          feedback.textContent = "✓ ACCESS GRANTED • LOADING D1 TELEMETRY...";
-          const ok = await loadProtectedSnapshot();
+          feedback.textContent = "✓ ACCESS GRANTED • LOADING TOPOLOGY + LIVE STATE...";
+          const ok = await loadProtectedHudData();
           if (ok) {
             clearPin();
             return;
@@ -3581,9 +4217,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
       SUBSTATIONS_DATA = { type: 'FeatureCollection', features: [] };
       DATACENTERS_DATA = { type: 'FeatureCollection', features: [] };
       ENBRIDGE_DATA = { type: 'FeatureCollection', features: [] };
+      TC_MAINLINE_DATA = { type: 'FeatureCollection', features: [] };
+      FUTURE_PROJECTS_DATA = { type: 'FeatureCollection', features: [] };
+      LIVE_STATE = null;
       SNAPSHOT_META = null;
+      FEATURE_LAYER_REFS.clear();
+      const topbar = document.getElementById('team-topbar');
+      if (topbar) topbar.hidden = true;
       const briefCard = document.getElementById('grid-brief-card');
       if (briefCard) briefCard.hidden = true;
+      const intelDrawer = document.getElementById('intel-side-drawer');
+      if (intelDrawer) intelDrawer.hidden = true;
       clearPin();
       overlay.classList.remove('unlocked');
       if (overlay.showModal && !overlay.open) {
@@ -3608,7 +4252,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
     window.addEventListener('DOMContentLoaded', async () => {
       try {
-        const authed = await loadProtectedSnapshot();
+        const authed = await loadProtectedHudData();
         if (!authed && overlay.showModal && !overlay.open) {
           try { overlay.showModal(); } catch(e) {}
         }
@@ -3632,12 +4276,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
       substations: null,
       datacenters: null,
       enbridgeLines: null,
-      enbridgeHubs: null
+      enbridgeHubs: null,
+      tcMainlineLines: null,
+      tcMainlineHubs: null,
+      futureProjects: null,
+      liveHifld: null
     };
 
     // Master Filters State
     const filterState = {
-      master: { plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false, clusterPlants: true },
+      master: { plants: true, lines: true, substations: true, datacenters: true, enbridge: false, tcMainline: false, futureProjects: false, liveHifld: false, clusterPlants: true },
       fuels: { nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true },
       minMW: 0,
       voltages: { '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true },
@@ -3775,6 +4423,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
       layers.datacenters = L.layerGroup().addTo(map);
       layers.enbridgeLines = L.layerGroup().addTo(map);
       layers.enbridgeHubs = L.layerGroup().addTo(map);
+      layers.tcMainlineLines = L.layerGroup().addTo(map);
+      layers.tcMainlineHubs = L.layerGroup().addTo(map);
+      layers.futureProjects = L.layerGroup().addTo(map);
+      layers.liveHifld = L.layerGroup().addTo(map);
 
       initRegionFilters();
       initDrawerTabs();
@@ -3783,12 +4435,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
       initDrawer();
 
       let zoomTimer = null;
-      map.on('zoomend', () => {
-        if (!filterState.master.plants || !filterState.master.clusterPlants) return;
-        clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => {
-          renderPlants();
-        }, 90);
+      map.on('zoomend moveend', () => {
+        if (filterState.master.plants && filterState.master.clusterPlants) {
+          clearTimeout(zoomTimer);
+          zoomTimer = setTimeout(() => {
+            renderPlants();
+          }, 90);
+        }
+        if (filterState.master.liveHifld) {
+          scheduleLiveHifldFetch();
+        }
       });
     }
 
@@ -3988,6 +4644,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
       renderSubstations();
       renderDatacenters();
       renderEnbridge();
+      renderTcMainline();
+      renderFutureProjects();
+      syncSidebarLayerSwitches();
       updateDynamicKPIs();
     }
 
@@ -4026,25 +4685,34 @@ svg.leaflet-image-layer.leaflet-interactive path {
     function bindPlantPopup(f, layer) {
       const p = f.properties || {};
       const coords = f.geometry?.coordinates || [];
+      FEATURE_LAYER_REFS.set(`plant:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
       const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
       const color = getFuelColor(p.fuel);
+      const capText = p.capacity_mw
+        ? `${p.capacity_mw.toLocaleString()} MW${Number(p.unit_count || 1) > 1 ? ` (${p.unit_count} units)` : ''}`
+        : 'N/A';
+      const tickersHtml = formatTickersHtml(p.tickers);
       layer.bindPopup(`
         <div style="font-family: inherit;">
           <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
             <span style="font-size:14px;">⚡</span>
-            <strong style="font-size:13px; color:#fff;">${p.name}</strong>
+            <strong style="font-size:13px; color:#fff;">${escHtml(p.name)}</strong>
           </div>
           <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
             <span style="color:#94a3b8;">Fuel Tech:</span>
-            <span style="color:${color}; font-weight:700; text-transform:uppercase;">${p.fuel}</span>
+            <span style="color:${color}; font-weight:700; text-transform:uppercase;">${escHtml(p.fuel)}</span>
             <span style="color:#94a3b8;">Capacity:</span>
-            <span style="color:#38bdf8; font-weight:700;">${p.capacity_mw ? p.capacity_mw.toLocaleString() + ' MW' : 'N/A'}</span>
+            <span style="color:#38bdf8; font-weight:700;">${escHtml(capText)}</span>
             <span style="color:#94a3b8;">Operator:</span>
-            <span style="color:#f1f5f9; font-weight:600;">${p.operator || 'Independent'}</span>
+            <span style="color:#f1f5f9; font-weight:600;">${escHtml(p.operator || 'Independent')}</span>
+            ${p.owners ? `<span style="color:#94a3b8;">Owners:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
+            ${tickersHtml ? `<span style="color:#94a3b8;">Tickers:</span><span>${tickersHtml}</span>` : ''}
             <span style="color:#94a3b8;">Jurisdiction:</span>
-            <span>${p.state ? p.state + ', ' : ''}${p.country || 'Canada'}</span>
-            <span style="color:#10b981; font-weight:700;">● ${p.status || 'Operating'}</span>
+            <span>${escHtml(p.state ? p.state + ', ' : '')}${escHtml(p.country || 'Canada')}</span>
+            <span style="color:#94a3b8;">Status:</span>
+            <span style="color:${p.status === 'refurbishment' ? '#fde047' : '#10b981'}; font-weight:700;">● ${escHtml(p.status || 'Operating')}</span>
           </div>
+          ${p.notes ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.notes)}</p>` : ''}
           ${actionsHtml}
         </div>
       `);
@@ -4150,13 +4818,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
             const mw = p.capacity_mw || 0;
             const color = getFuelColor(p.fuel);
             const radius = Math.max(3.5, Math.min(11.5, Math.sqrt(mw) * 0.30));
+            const isGas = String(p.fuel || '').toLowerCase() === 'gas';
+            const effFactor = gasHighlightMode ? (isGas ? 1.0 : 0.22) : plantDimFactor;
             const baseSt = {
-              radius: radius,
+              radius: gasHighlightMode && isGas ? Math.min(13, radius + 1.5) : radius,
               fillColor: color,
-              color: 'rgba(255, 255, 255, 0.65)',
-              weight: 0.9,
-              opacity: 0.85,
-              fillOpacity: 0.72
+              color: gasHighlightMode && isGas ? '#ffffff' : 'rgba(255, 255, 255, 0.65)',
+              weight: gasHighlightMode && isGas ? 1.6 : 0.9,
+              opacity: 0.85 * effFactor,
+              fillOpacity: 0.78 * effFactor
             };
             const marker = L.circleMarker(latlng, baseSt);
             marker._baseStyle = baseSt;
@@ -4198,9 +4868,22 @@ svg.leaflet-image-layer.leaflet-interactive path {
           const p = f.properties || {};
           const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
           return {
+            color: '#020617',
+            weight: st.weight + 3.4,
+            opacity: 0.86,
+            interactive: false
+          };
+        }
+      }).addTo(layers.lines);
+
+      L.geoJSON({ type: 'FeatureCollection', features: filtered }, {
+        style: function(f) {
+          const p = f.properties || {};
+          const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
+          return {
             color: st.color,
             weight: st.weight,
-            opacity: 0.88,
+            opacity: 0.92,
             dashArray: st.dashArray,
             lineCap: 'round',
             lineJoin: 'round'
@@ -4267,6 +4950,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         onEachFeature: function(f, layer) {
           const p = f.properties || {};
           const coords = f.geometry?.coordinates || [];
+          FEATURE_LAYER_REFS.set(`sub:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
           const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
           const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
           layer._baseStyle = {
@@ -4287,7 +4971,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
                 <span style="color:#94a3b8;">Facility Type:</span><span style="color:#cbd5e1;">${p.type || 'Bulk Substation'}</span>
                 <span style="color:#94a3b8;">Circuits / Bus:</span><span style="color:#cbd5e1;">${p.circuits || 'Bulk Intertie'}</span>
                 <span style="color:#94a3b8;">Jurisdiction:</span><span>${p.state ? p.state + ', ' : ''}${p.country || 'Canada'}</span>
-                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${p.status || 'Operational'}</span>
+                ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.status || 'Operational')}</span>
               </div>
               ${actionsHtml}
             </div>
@@ -4321,6 +5006,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         onEachFeature: function(f, layer) {
           const p = f.properties || {};
           const coords = f.geometry?.coordinates || [];
+          FEATURE_LAYER_REFS.set(`dc:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
           const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
           const st = getVoltageStyle(parseInt(p.voltage_kv || 0), !!p.is_hvdc);
           layer._baseStyle = {
@@ -4341,7 +5027,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
                 <span style="color:#94a3b8;">Metro Hub:</span><span style="color:#f1f5f9;">${p.metro || p.state}</span>
                 <span style="color:#94a3b8;">Type:</span><span style="color:#cbd5e1;">${p.type || 'Cloud & AI Data Center'}</span>
                 <span style="color:#94a3b8;">Jurisdiction:</span><span>${p.state ? p.state + ', ' : ''}${p.country || 'US'}</span>
-                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${p.status || 'Operational'}</span>
+                ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.status || 'Operational')}</span>
               </div>
               ${actionsHtml}
             </div>
@@ -4358,6 +5045,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (filterState.master.enbridge) {
         const lines = ENBRIDGE_DATA.features.filter(f => f.geometry.type !== 'Point');
         L.geoJSON({ type: 'FeatureCollection', features: lines }, {
+          style: f => ({ color: '#020617', weight: Number(f.properties?.stroke_width || 3.6) + 3.8, opacity: 0.88, interactive: false })
+        }).addTo(layers.enbridgeLines);
+        L.geoJSON({ type: 'FeatureCollection', features: lines }, {
           style: function(f) {
             const p = f.properties || {};
             return {
@@ -4371,10 +5061,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
           },
           onEachFeature: function(f, layer) {
             const p = f.properties || {};
-            const rawCoords = f.geometry?.coordinates || [];
-            const pts = f.geometry?.type === 'MultiLineString' ? (rawCoords[0] || []) : rawCoords;
-            const midPt = pts.length ? pts[Math.floor(pts.length / 2)] : [];
-            const actionsHtml = buildFacilityActionsHtml(midPt[1], midPt[0], { ...p, operator: p.operator || 'Enbridge' });
+            const pts = f.geometry?.coordinates || [];
+            const mid = pts.length ? pts[Math.floor(pts.length / 2)] : [0, 0];
+            FEATURE_LAYER_REFS.set(`enbridge:${p.id}`, { layer, latlng: [mid[1], mid[0]] });
+            const actionsHtml = buildFacilityActionsHtml(mid[1], mid[0], { ...p, operator: p.operator || 'Enbridge' });
             layer._baseStyle = {
               color: '#10b981',
               weight: p.stroke_width || 3.6,
@@ -4418,7 +5108,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
           },
           onEachFeature: function(f, layer) {
             const p = f.properties || {};
-            const coords = f.geometry?.coordinates || [];
+            const coords = f.geometry?.coordinates || [0, 0];
+            FEATURE_LAYER_REFS.set(`enbridge:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
             const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], { ...p, operator: p.operator || 'Enbridge' });
             layer._baseStyle = {
               color: '#10b981',
@@ -4455,45 +5146,84 @@ svg.leaflet-image-layer.leaflet-interactive path {
       announceStatus(`Live ArcGIS Grid ${filterState.master.liveHifld ? 'enabled' : 'disabled'}`);
     }
 
-    function toggleLiveHifld(active) {
-      if (!map) return;
-      if (active) {
-        if (!liveHifldLayer) {
-          if (typeof L.esri !== 'undefined' && L.esri.featureLayer) {
-            liveHifldLayer = L.esri.featureLayer({
-              url: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0',
-              minZoom: 8,
-              style: function(f) {
-                const st = getVoltageStyle(parseInt(f.properties?.VOLTAGE || 0), false);
-                return { color: st.color, weight: Math.max(2.0, st.weight - 0.8), opacity: 0.82 };
-              }
-            });
-            liveHifldLayer.bindPopup(function(layer) {
-              const p = layer.feature.properties || {};
-              return `
-                <div style="font-family: inherit;">
-                  <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-                    <span style="font-size:14px;">⚡</span>
-                    <strong style="font-size:13px; color:#fff;">${p.OWNER || 'Transmission Operator'}: ${p.SUB_1 || 'Bus 1'} ➔ ${p.SUB_2 || 'Bus 2'}</strong>
-                  </div>
-                  <div style="display:grid; grid-template-columns: auto 1fr; gap:4px 8px; font-size:11px;">
-                    <span style="color:#94a3b8;">Voltage:</span><span style="color:#38bdf8; font-weight:700;">${p.VOLTAGE || 'N/A'} kV</span>
-                    <span style="color:#94a3b8;">Type:</span><span style="color:#f1f5f9;">${p.TYPE || 'AC Transmission'}</span>
-                    <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${p.STATUS || 'In Service'}</span>
-                    <span style="color:#94a3b8;">Source:</span><span style="color:#a855f7;">HIFLD Live FeatureServer</span>
-                  </div>
+    function scheduleLiveHifldFetch() {
+      clearTimeout(hifldMoveTimer);
+      hifldMoveTimer = setTimeout(() => fetchLiveHifldViaWorker(), 240);
+    }
+
+    async function fetchLiveHifldViaWorker() {
+      if (!map || !layers.liveHifld || !filterState.master.liveHifld) return;
+      if (map.getZoom() < 8) {
+        layers.liveHifld.clearLayers();
+        return;
+      }
+      const b = map.getBounds();
+      const c = map.getCenter();
+      const w = Math.max(b.getWest(), c.lng - 1.8).toFixed(4);
+      const s = Math.max(b.getSouth(), c.lat - 1.8).toFixed(4);
+      const e = Math.min(b.getEast(), c.lng + 1.8).toFixed(4);
+      const n = Math.min(b.getNorth(), c.lat + 1.8).toFixed(4);
+
+      if (hifldAbortCtrl) {
+        try { hifldAbortCtrl.abort(); } catch {}
+      }
+      hifldAbortCtrl = new AbortController();
+      try {
+        const res = await fetch(`/api/gis/hv-lines?west=${w}&south=${s}&east=${e}&north=${n}`, {
+          credentials: 'same-origin',
+          signal: hifldAbortCtrl.signal
+        });
+        if (!res.ok) return;
+        const fc = await res.json();
+        if (!filterState.master.liveHifld || !layers.liveHifld) return;
+        layers.liveHifld.clearLayers();
+        L.geoJSON(fc, {
+          style: f => ({
+            color: '#020617',
+            weight: Math.max(2.0, getVoltageStyle(parseInt(f.properties?.VOLTAGE || 0), false).weight - 0.6) + 3.0,
+            opacity: 0.85,
+            interactive: false
+          })
+        }).addTo(layers.liveHifld);
+        L.geoJSON(fc, {
+          style: f => {
+            const st = getVoltageStyle(parseInt(f.properties?.VOLTAGE || 0), false);
+            return { color: st.color, weight: Math.max(2.0, st.weight - 0.6), opacity: 0.9 };
+          },
+          onEachFeature: (f, layer) => {
+            const p = f.properties || {};
+            layer.bindPopup(`
+              <div style="font-family:inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span>⚡</span>
+                  <strong style="font-size:13px; color:#fff;">${escHtml(p.OWNER || 'Transmission Operator')}: ${escHtml(p.SUB_1 || 'Bus 1')} ➔ ${escHtml(p.SUB_2 || 'Bus 2')}</strong>
                 </div>
-              `;
-            });
+                <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">Voltage:</span><span style="color:#38bdf8; font-weight:700;">${escHtml(p.VOLTAGE || 'N/A')} kV</span>
+                  <span style="color:#94a3b8;">Type:</span><span style="color:#f1f5f9;">${escHtml(p.TYPE || 'AC Transmission')}</span>
+                  <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.STATUS || 'In Service')}</span>
+                  <span style="color:#94a3b8;">Source:</span><span style="color:#a855f7;">Worker /api/gis/hv-lines (0.5° Cache)</span>
+                </div>
+              </div>`);
           }
+        }).addTo(layers.liveHifld);
+      } catch (err) {
+        if (err?.name !== 'AbortError') console.warn('HIFLD proxy error:', err);
+      }
+    }
+
+    function toggleLiveHifld(active) {
+      if (!map || !layers.liveHifld) return;
+      if (active) {
+        if (map.getZoom() < 8) {
+          map.setZoom(8);
         }
-        if (liveHifldLayer && !map.hasLayer(liveHifldLayer)) {
-          liveHifldLayer.addTo(map);
-        }
+        fetchLiveHifldViaWorker();
       } else {
-        if (liveHifldLayer && map.hasLayer(liveHifldLayer)) {
-          map.removeLayer(liveHifldLayer);
+        if (hifldAbortCtrl) {
+          try { hifldAbortCtrl.abort(); } catch {}
         }
+        layers.liveHifld.clearLayers();
       }
     }
 
@@ -4562,9 +5292,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
       document.getElementById('kpi-dcs').textContent = `${activeDcs}`;
 
       let activeEnb = 0;
-      if (ENBRIDGE_DATA && ENBRIDGE_DATA.features) {
-        if (filterState.master.enbridge) activeEnb = ENBRIDGE_DATA.features.length;
-      }
+      if (filterState.master.enbridge && ENBRIDGE_DATA?.features) activeEnb += ENBRIDGE_DATA.features.length;
+      if (filterState.master.tcMainline && TC_MAINLINE_DATA?.features) activeEnb += TC_MAINLINE_DATA.features.length;
       document.getElementById('kpi-enb').textContent = `${activeEnb}`;
     }
 
@@ -4723,7 +5452,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }
 
     function resetAllFilters() {
-      filterState.master = { plants: true, lines: true, substations: true, datacenters: true, enbridge: true, liveHifld: false, clusterPlants: true };
+      filterState.master = { plants: true, lines: true, substations: true, datacenters: true, enbridge: false, tcMainline: false, futureProjects: false, liveHifld: false, clusterPlants: true }; plantDimFactor = 1.0; gasHighlightMode = false; closeIntelDrawer();
       filterState.fuels = { nuclear: true, hydro: true, gas: true, storage: true, wind: true, solar: true, other: true };
       filterState.minMW = 0;
       filterState.voltages = { '735': true, '500': true, '345': true, '230': true, '115': true, 'hvdc': true };
@@ -4978,6 +5707,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (btnEl) btnEl.classList.add('active');
 
       const preset = CORRIDOR_PRESETS[corridorKey];
+      if (corridorKey === 'enb') {
+        filterState.master.enbridge = true;
+        filterState.master.tcMainline = true;
+        syncSidebarLayerSwitches();
+        renderAllLayers();
+      }
+      const sc = findSwarmScoreForCorridor(corridorKey);
+      if (sc) {
+        openSwarmDriversDrawer(sc.corridor_id);
+      }
       if (preset && map) {
         const dur = animSec(1.4);
         map.flyTo([preset.lat, preset.lng], preset.zoom, {
@@ -5046,6 +5785,697 @@ svg.leaflet-image-layer.leaflet-interactive path {
         if (dock) dock.classList.remove('minimized');
       });
     }
+
+    // =========================================================================
+    // STEP 5: QUICK-VIEW PRESETS, CTRL+K SEARCH, DARK-HALO RENDERERS, DRAWERS & SWARM
+    // =========================================================================
+    let activeQuickViewPreset = 'live_grid';
+    let plantDimFactor = 1.0;
+    let gasHighlightMode = false;
+    let currentIntelMode = null;
+    let currentFutureCategory = 'all';
+    let activeSwarmCorridorId = null;
+    let hifldAbortCtrl = null;
+    let hifldMoveTimer = null;
+
+    const CORRIDOR_TO_SWARM_IDS = {
+      enb: ['enbridge-mainline', 'enb-mainline', 'dawn-parkway'],
+      qc_ny: ['qc-ny-chpe', 'qc-ny'],
+      on_nyiso: ['ontario-nuclear', 'on-nyiso'],
+      midwest: ['midwest-miso', 'midwest'],
+      west: ['west-intertie', 'ab-bc'],
+      atlantic: ['atlantic-maritime', 'atlantic']
+    };
+
+    function findSwarmScoreForCorridor(corridorKey) {
+      const scores = Array.isArray(LIVE_STATE?.swarm_scores) ? LIVE_STATE.swarm_scores : [];
+      if (!scores.length) return null;
+      const aliases = CORRIDOR_TO_SWARM_IDS[corridorKey] || [corridorKey];
+      for (const sc of scores) {
+        const id = String(sc.corridor_id || '').toLowerCase();
+        if (aliases.some(a => id === a || id.includes(a) || a.includes(id))) return sc;
+      }
+      return null;
+    }
+
+    function renderSwarmDockBadges() {
+      const strip = document.getElementById('pierre-pills-strip');
+      if (!strip) return;
+      strip.querySelectorAll('.swarm-dock-badge').forEach(el => el.remove());
+
+      const pills = strip.querySelectorAll('.pierre-pill');
+      pills.forEach(btn => {
+        const onclickAttr = btn.getAttribute('onclick') || '';
+        const m = onclickAttr.match(/navigateCorridor\(this,\s*'([^']+)'\)/);
+        if (!m) return;
+        const cKey = m[1];
+        const sc = findSwarmScoreForCorridor(cKey);
+        if (!sc) return;
+
+        const span = document.createElement('span');
+        span.className = 'swarm-dock-badge';
+        const stance = String(sc.stance || 'neutral').toLowerCase();
+        const rScore = Math.round(Number(sc.risk_score || 0));
+        const oScore = Math.round(Number(sc.opportunity_score || 0));
+        span.innerHTML = `<span class="swarm-stance-pill ${escHtml(stance)}">${escHtml(stance)} R:${rScore} O:${oScore}</span>`;
+        btn.appendChild(span);
+      });
+    }
+
+    function syncSidebarLayerSwitches() {
+      const mapIds = [
+        ['plants', 'sw-plants'],
+        ['lines', 'sw-lines'],
+        ['substations', 'sw-substations'],
+        ['datacenters', 'sw-datacenters'],
+        ['enbridge', 'sw-enbridge'],
+        ['tcMainline', 'sw-tc-mainline'],
+        ['futureProjects', 'sw-future-projects'],
+        ['liveHifld', 'sw-live-hifld']
+      ];
+      for (const [key, id] of mapIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const on = !!filterState.master[key];
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-pressed', String(on));
+        const lbl = el.querySelector('span:last-child');
+        if (lbl) lbl.textContent = on ? 'ON' : 'OFF';
+      }
+
+      document.querySelectorAll('#legend-body .legend-row').forEach(btn => {
+        const k = btn.getAttribute('data-legend-key');
+        let on = true;
+        if (k === 'lines') on = !!filterState.master.lines;
+        else if (k === 'hvdc') on = !!filterState.master.lines && !!filterState.voltages.hvdc;
+        else if (k === 'tcMainline') on = !!filterState.master.tcMainline;
+        else if (k === 'enbridge') on = !!filterState.master.enbridge;
+        else if (k === 'futureProjects') on = !!filterState.master.futureProjects;
+        else if (k === 'gas') on = !!filterState.master.plants && !!filterState.fuels.gas;
+        else if (k === 'hydroNuclear') on = !!filterState.master.plants && (!!filterState.fuels.hydro || !!filterState.fuels.nuclear);
+        else if (k === 'substations') on = !!filterState.master.substations;
+        else if (k === 'datacenters') on = !!filterState.master.datacenters;
+        btn.setAttribute('aria-pressed', String(on));
+        btn.classList.toggle('dimmed', !on);
+      });
+    }
+
+    function closeIntelDrawer() {
+      currentIntelMode = null;
+      const drawer = document.getElementById('intel-side-drawer');
+      if (drawer) drawer.hidden = true;
+    }
+
+    function applyQuickViewPreset(presetKey) {
+      activeQuickViewPreset = presetKey;
+      document.querySelectorAll('.preset-pill').forEach(btn => {
+        const act = btn.id === `preset-${presetKey}`;
+        btn.classList.toggle('active', act);
+        btn.setAttribute('aria-pressed', String(act));
+      });
+
+      clearCorridorSpotlight();
+      gasHighlightMode = false;
+      plantDimFactor = 1.0;
+
+      if (presetKey === 'live_grid') {
+        filterState.master.plants = true;
+        filterState.master.lines = true;
+        filterState.master.substations = true;
+        filterState.master.datacenters = true;
+        filterState.master.enbridge = false;
+        filterState.master.tcMainline = false;
+        filterState.master.futureProjects = false;
+        closeIntelDrawer();
+      } else if (presetKey === 'future_projects') {
+        filterState.master.plants = true;
+        filterState.master.lines = true;
+        filterState.master.substations = false;
+        filterState.master.datacenters = false;
+        filterState.master.enbridge = false;
+        filterState.master.tcMainline = false;
+        filterState.master.futureProjects = true;
+        plantDimFactor = 0.40;
+        openFutureProjectsDrawer('all');
+      } else if (presetKey === 'gas_electric') {
+        filterState.master.plants = true;
+        filterState.master.lines = true;
+        filterState.master.substations = false;
+        filterState.master.datacenters = false;
+        filterState.master.enbridge = true;
+        filterState.master.tcMainline = true;
+        filterState.master.futureProjects = false;
+        gasHighlightMode = true;
+        closeIntelDrawer();
+      } else if (presetKey === 'corridor_watch') {
+        filterState.master.plants = true;
+        filterState.master.lines = true;
+        filterState.master.substations = true;
+        filterState.master.datacenters = true;
+        filterState.master.enbridge = true;
+        filterState.master.tcMainline = true;
+        filterState.master.futureProjects = false;
+        if (LIVE_STATE) renderGridBriefCard(LIVE_STATE);
+        openSwarmDriversDrawer(null);
+      }
+
+      syncSidebarLayerSwitches();
+      renderAllLayers();
+      if (presetKey === 'corridor_watch') {
+        const firstScore = (LIVE_STATE?.swarm_scores || [])[0];
+        const cid = String(firstScore?.corridor_id || '').toLowerCase();
+        if (cid.includes('enbridge')) applyCorridorSpotlight('enb');
+        else if (cid.includes('qc')) applyCorridorSpotlight('qc_ny');
+        else applyCorridorSpotlight('on_nyiso');
+      }
+      announceStatus(`Activated quick-view preset ${presetKey.replace('_', ' ')}`);
+    }
+
+    function openFutureProjectsDrawer(cat = 'all') {
+      currentIntelMode = 'future';
+      currentFutureCategory = cat;
+      const drawer = document.getElementById('intel-side-drawer');
+      const title = document.getElementById('intel-drawer-title');
+      const body = document.getElementById('intel-drawer-body');
+      const briefCard = document.getElementById('grid-brief-card');
+      if (briefCard && !briefCard.hidden && window.innerWidth <= 1280) toggleGridBrief(false);
+      if (!drawer || !body) return;
+
+      const feats = Array.isArray(FUTURE_PROJECTS_DATA?.features) ? FUTURE_PROJECTS_DATA.features : [];
+      const catMatch = (f) => {
+        const c = f?.properties?.category || '';
+        if (cat === 'all') return true;
+        if (cat === 'nuclear') return c === 'nuclear';
+        if (cat === 'gas') return c === 'gas_pipeline';
+        if (cat === 'grid') return c === 'transmission' || c === 'generation_storage';
+        if (cat === 'datacenters') return c === 'datacenter_load';
+        return true;
+      };
+
+      const sorted = feats
+        .filter(catMatch)
+        .slice()
+        .sort((a, b) => Math.abs(Number(b?.properties?.mw_delta || 0)) - Math.abs(Number(a?.properties?.mw_delta || 0)));
+
+      if (title) title.textContent = `Future Projects (${sorted.length}) • 2027–2032`;
+
+      const chips = [
+        ['all', 'All'],
+        ['nuclear', 'Nuclear'],
+        ['gas', 'Gas'],
+        ['grid', 'Grid'],
+        ['datacenters', 'Datacenters']
+      ].map(([k, lbl]) =>
+        `<button type="button" class="fp-cat-chip ${cat === k ? 'active' : ''}" aria-pressed="${cat === k}" onclick="openFutureProjectsDrawer('${k}')">${lbl}</button>`
+      ).join('');
+
+      const cardsHtml = sorted.map((f) => {
+        const p = f.properties || {};
+        const mwDelta = Number(p.mw_delta || 0);
+        const isLoad = mwDelta < 0;
+        const mwTag = mwDelta !== 0
+          ? `${mwDelta > 0 ? '+' : ''}${Math.round(mwDelta).toLocaleString()} MW`
+          : (p.capacity_note ? p.capacity_note.slice(0, 24) : 'Gas Capacity');
+        const pausedCls = p.stage === 'paused' ? 'paused' : '';
+        const warnIcon = p.stage === 'paused' ? '⚠️ ' : '';
+        return `
+          <div class="fp-card" role="button" tabindex="0" onclick="focusMapFeature('future', '${escHtml(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();focusMapFeature('future','${escHtml(p.id)}');}">
+            <div class="fp-card-top">
+              <span class="fp-card-name">${warnIcon}${escHtml(p.name)}</span>
+              <span class="fp-mw-pill ${isLoad ? 'load' : ''}">${escHtml(mwTag)}</span>
+            </div>
+            <div class="fp-meta-row">
+              <span class="stage-pill ${pausedCls}">${escHtml(String(p.stage || '').replace(/_/g, ' '))}</span>
+              <span>${escHtml(String(p.category || '').replace(/_/g, ' '))}</span>
+              <span>• Target ${escHtml(p.target_year || 'TBD')}</span>
+            </div>
+            <div class="fp-meta-row">
+              <span>${escHtml(p.proponent)}</span>
+              ${formatTickersHtml(p.tickers)}
+              <a href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#7dd3fc; font-weight:700; margin-left:auto;">Source ↗</a>
+            </div>
+          </div>`;
+      }).join('');
+
+      body.innerHTML = `<div class="fp-cat-bar" role="group" aria-label="Future project categories">${chips}</div>${cardsHtml || '<div style="color:#94a3b8; font-size:12px;">No projects in category.</div>'}`;
+      drawer.hidden = false;
+    }
+
+    function openSwarmDriversDrawer(focusCorridorId = null) {
+      currentIntelMode = 'swarm';
+      activeSwarmCorridorId = focusCorridorId;
+      const drawer = document.getElementById('intel-side-drawer');
+      const title = document.getElementById('intel-drawer-title');
+      const body = document.getElementById('intel-drawer-body');
+      if (!drawer || !body) return;
+
+      const scores = Array.isArray(LIVE_STATE?.swarm_scores) ? LIVE_STATE.swarm_scores : [];
+      if (title) title.textContent = `Swarm Corridor Watch (${scores.length})`;
+
+      const brief = LIVE_STATE?.daily_brief;
+      const briefSummaryHtml = brief ? `
+        <div class="fp-card" style="cursor:default; border-color:rgba(56,189,248,0.42);">
+          <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase;">Weekday Brief • As of ${escHtml(LIVE_STATE?.telemetry?.obs_date || brief.brief_date || '--')}</div>
+          <div style="font-size:12px; font-weight:700; color:#fff;">${escHtml(brief.headline)}</div>
+          <div style="font-size:11px; color:#cbd5e1;">${escHtml(brief.intertie_corridor_watch)}</div>
+        </div>` : '';
+
+      const cardsHtml = scores.map(sc => {
+        const stance = String(sc.stance || 'neutral').toLowerCase();
+        const drivers = Array.isArray(sc.drivers) ? sc.drivers : [];
+        const focused = focusCorridorId && sc.corridor_id === focusCorridorId;
+        return `
+          <div class="fp-card" style="cursor:default; ${focused ? 'border-color:#38bdf8; background:rgba(3,105,161,0.22);' : ''}">
+            <div class="fp-card-top">
+              <span class="fp-card-name">${escHtml(sc.corridor_name || sc.corridor_id)}</span>
+              <span class="swarm-stance-pill ${escHtml(stance)}">${escHtml(stance)}</span>
+            </div>
+            <div class="fp-meta-row">
+              <span style="color:#fda4af; font-weight:800;">Risk ${Math.round(Number(sc.risk_score || 0))}/100</span>
+              <span>•</span>
+              <span style="color:#6ee7b7; font-weight:800;">Opp ${Math.round(Number(sc.opportunity_score || 0))}/100</span>
+              <span style="margin-left:auto; color:#94a3b8;">${escHtml(String(sc.updated_at || '').slice(0, 10))}</span>
+            </div>
+            <div style="font-size:11.5px; color:#e2e8f0; line-height:1.35;">${escHtml(sc.summary)}</div>
+            ${drivers.length ? `<ul style="margin:2px 0 0 16px; padding:0; font-size:11px; color:#cbd5e1; line-height:1.35;">${drivers.map(d => `<li>${escHtml(d)}</li>`).join('')}</ul>` : ''}
+          </div>`;
+      }).join('');
+
+      body.innerHTML = `${briefSummaryHtml}${cardsHtml || '<div style="color:#94a3b8; font-size:12px;">No swarm corridor scores published yet.</div>'}`;
+      drawer.hidden = false;
+    }
+
+    function handleLegendClick(key, btnEl) {
+      if (key === 'lines') {
+        filterState.master.lines = !filterState.master.lines;
+      } else if (key === 'hvdc') {
+        filterState.voltages.hvdc = !filterState.voltages.hvdc;
+        if (filterState.voltages.hvdc) filterState.master.lines = true;
+      } else if (key === 'tcMainline') {
+        filterState.master.tcMainline = !filterState.master.tcMainline;
+      } else if (key === 'enbridge') {
+        filterState.master.enbridge = !filterState.master.enbridge;
+      } else if (key === 'futureProjects') {
+        filterState.master.futureProjects = !filterState.master.futureProjects;
+        plantDimFactor = filterState.master.futureProjects ? 0.40 : 1.0;
+      } else if (key === 'gas') {
+        filterState.fuels.gas = !filterState.fuels.gas;
+        if (filterState.fuels.gas) filterState.master.plants = true;
+      } else if (key === 'hydroNuclear') {
+        const target = !(filterState.fuels.hydro && filterState.fuels.nuclear);
+        filterState.fuels.hydro = target;
+        filterState.fuels.nuclear = target;
+        if (target) filterState.master.plants = true;
+      } else if (key === 'substations') {
+        filterState.master.substations = !filterState.master.substations;
+      } else if (key === 'datacenters') {
+        filterState.master.datacenters = !filterState.master.datacenters;
+      }
+      syncSidebarLayerSwitches();
+      renderAllLayers();
+      announceStatus(`Toggled legend item ${key}`);
+    }
+
+    function renderTcMainline() {
+      if (!layers.tcMainlineLines || !layers.tcMainlineHubs) return;
+      layers.tcMainlineLines.clearLayers();
+      layers.tcMainlineHubs.clearLayers();
+      if (!filterState.master.tcMainline || !TC_MAINLINE_DATA || !TC_MAINLINE_DATA.features) return;
+
+      const lines = TC_MAINLINE_DATA.features.filter(f => f.geometry && f.geometry.type !== 'Point');
+      if (lines.length) {
+        L.geoJSON({ type: 'FeatureCollection', features: lines }, {
+          style: f => ({
+            color: '#020617',
+            weight: Number(f.properties?.stroke_width || 3.4) + 3.8,
+            opacity: 0.9,
+            interactive: false
+          })
+        }).addTo(layers.tcMainlineLines);
+
+        L.geoJSON({ type: 'FeatureCollection', features: lines }, {
+          style: f => ({
+            color: f.properties?.stroke || '#f59e0b',
+            weight: Number(f.properties?.stroke_width || 3.4),
+            opacity: 0.95,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }),
+          onEachFeature: (f, layer) => {
+            const p = f.properties || {};
+            const coords = f.geometry?.coordinates || [];
+            const mid = coords.length ? coords[Math.floor(coords.length / 2)] : [0, 0];
+            FEATURE_LAYER_REFS.set(`tc:${p.id}`, { layer, latlng: [mid[1], mid[0]] });
+            const actionsHtml = buildFacilityActionsHtml(mid[1], mid[0], p);
+            layer.bindPopup(`
+              <div style="font-family:inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span>🔥</span><strong style="font-size:13px; color:#fff;">${escHtml(p.name)}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">System:</span><span style="color:#fde047; font-weight:700;">${escHtml(p.system)}</span>
+                  <span style="color:#94a3b8;">Owners:</span><span style="color:#f1f5f9;">${escHtml(p.owners || p.operator)}</span>
+                  ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                  <span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity || 'CER Group 1')}</span>
+                  <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.status || 'Operational')}</span>
+                </div>
+                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.description)}</p>` : ''}
+                ${actionsHtml}
+              </div>`);
+          }
+        }).addTo(layers.tcMainlineLines);
+      }
+
+      const nodes = TC_MAINLINE_DATA.features.filter(f => f.geometry && f.geometry.type === 'Point');
+      if (nodes.length) {
+        L.geoJSON({ type: 'FeatureCollection', features: nodes }, {
+          pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+            radius: 6.5,
+            fillColor: '#f59e0b',
+            color: '#020617',
+            weight: 2.4,
+            opacity: 1,
+            fillOpacity: 0.92
+          }),
+          onEachFeature: (f, layer) => {
+            const p = f.properties || {};
+            const c = f.geometry.coordinates;
+            FEATURE_LAYER_REFS.set(`tc:${p.id}`, { layer, latlng: [c[1], c[0]] });
+            const actionsHtml = buildFacilityActionsHtml(c[1], c[0], p);
+            layer.bindPopup(`
+              <div style="font-family:inherit;">
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <span>🔥</span><strong style="font-size:13px; color:#fff;">${escHtml(p.name)}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
+                  <span style="color:#94a3b8;">Kind:</span><span style="color:#fde047; font-weight:700;">${escHtml(String(p.asset_kind || 'interconnect').replace(/_/g, ' '))}</span>
+                  <span style="color:#94a3b8;">Owners:</span><span style="color:#f1f5f9;">${escHtml(p.owners || p.operator)}</span>
+                  ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                  <span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity)}</span>
+                </div>
+                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.description)}</p>` : ''}
+                ${actionsHtml}
+              </div>`);
+          }
+        }).addTo(layers.tcMainlineHubs);
+      }
+    }
+
+    function renderFutureProjects() {
+      if (!layers.futureProjects) return;
+      layers.futureProjects.clearLayers();
+      if (!filterState.master.futureProjects || !FUTURE_PROJECTS_DATA || !FUTURE_PROJECTS_DATA.features) return;
+
+      const feats = FUTURE_PROJECTS_DATA.features;
+      const lines = feats.filter(f => f.geometry && f.geometry.type !== 'Point');
+      if (lines.length) {
+        L.geoJSON({ type: 'FeatureCollection', features: lines }, {
+          style: { color: '#020617', weight: 8.0, opacity: 0.92, interactive: false }
+        }).addTo(layers.futureProjects);
+
+        L.geoJSON({ type: 'FeatureCollection', features: lines }, {
+          style: f => ({
+            color: f.properties?.stage === 'paused' ? '#ef4444' : '#fb7185',
+            weight: 4.2,
+            opacity: 0.96,
+            dashArray: '10, 7',
+            lineCap: 'round'
+          }),
+          onEachFeature: (f, layer) => bindFutureProjectPopup(f, layer)
+        }).addTo(layers.futureProjects);
+      }
+
+      const pts = feats.filter(f => f.geometry && f.geometry.type === 'Point');
+      if (pts.length) {
+        L.geoJSON({ type: 'FeatureCollection', features: pts }, {
+          pointToLayer: (f, latlng) => {
+            const p = f.properties || {};
+            const paused = p.stage === 'paused';
+            const mw = Number(p.mw_delta || 0);
+            const mwShort = mw !== 0 ? `${mw > 0 ? '+' : ''}${Math.round(mw)} MW` : String(p.category || '').replace('_', ' ');
+            const icon = L.divIcon({
+              className: 'fp-custom-icon',
+              html: `<div class="fp-marker-wrap" title="${escHtml(p.name)}"><div class="fp-ring-outer ${paused ? 'fp-ring-paused' : ''}">${paused ? '⚠️' : '<div class="fp-ring-inner"></div>'}</div><span class="fp-marker-pill">${escHtml(mwShort)}</span></div>`,
+              iconSize: [72, 42],
+              iconAnchor: [36, 13]
+            });
+            return L.marker(latlng, { icon });
+          },
+          onEachFeature: (f, layer) => bindFutureProjectPopup(f, layer)
+        }).addTo(layers.futureProjects);
+      }
+    }
+
+    function bindFutureProjectPopup(f, layer) {
+      const p = f.properties || {};
+      const coords = f.geometry?.type === 'Point'
+        ? f.geometry.coordinates
+        : (f.geometry?.coordinates?.[Math.floor((f.geometry?.coordinates?.length || 1) / 2)] || [p.lon, p.lat]);
+      FEATURE_LAYER_REFS.set(`future:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
+      const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
+      const paused = p.stage === 'paused';
+      layer.bindPopup(`
+        <div style="font-family:inherit;">
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+            <span>${paused ? '⚠️' : '🚧'}</span>
+            <strong style="font-size:13px; color:#fff;">${escHtml(p.name)}</strong>
+          </div>
+          <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
+            <span style="color:#94a3b8;">Regulatory Stage:</span>
+            <span><span class="stage-pill ${paused ? 'paused' : ''}">${escHtml(String(p.stage || '').replace(/_/g, ' '))}</span></span>
+            <span style="color:#94a3b8;">Capacity / Delta:</span>
+            <span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity_note || (p.mw_delta ? p.mw_delta + ' MW' : 'Expansion'))}</span>
+            <span style="color:#94a3b8;">Target In-Service:</span>
+            <span style="color:#f1f5f9; font-weight:700;">${escHtml(p.target_year || 'TBD')} (${escHtml(p.corridor)})</span>
+            <span style="color:#94a3b8;">Proponent:</span>
+            <span style="color:#f1f5f9;">${escHtml(p.proponent)}</span>
+            <span style="color:#94a3b8;">Owners:</span>
+            <span style="color:#cbd5e1;">${escHtml(p.owners || p.proponent)}</span>
+            ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+          </div>
+          ${p.milestone_notes ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.milestone_notes)}</p>` : ''}
+          ${actionsHtml}
+        </div>`);
+    }
+
+    function ensureFeatureLayerEnabled(kind) {
+      let changed = false;
+      if (kind === 'plant' && !filterState.master.plants) { filterState.master.plants = true; changed = true; }
+      if (kind === 'future' && !filterState.master.futureProjects) { filterState.master.futureProjects = true; changed = true; }
+      if (kind === 'tc' && !filterState.master.tcMainline) { filterState.master.tcMainline = true; changed = true; }
+      if (kind === 'enbridge' && !filterState.master.enbridge) { filterState.master.enbridge = true; changed = true; }
+      if (kind === 'sub' && !filterState.master.substations) { filterState.master.substations = true; changed = true; }
+      if (kind === 'dc' && !filterState.master.datacenters) { filterState.master.datacenters = true; changed = true; }
+      if (kind === 'plant' && plantDimFactor < 1.0) { plantDimFactor = 1.0; changed = true; }
+      if (changed) {
+        syncSidebarLayerSwitches();
+        renderAllLayers();
+      }
+    }
+
+    async function focusMapFeature(kind, featureId, latOpt = null, lngOpt = null) {
+      const resBox = document.getElementById('hud-global-search-results');
+      const inputEl = document.getElementById('hud-global-search');
+      if (resBox) resBox.hidden = true;
+      if (inputEl) inputEl.setAttribute('aria-expanded', 'false');
+
+      ensureFeatureLayerEnabled(kind);
+      const refKey = `${kind}:${featureId}`;
+      let entry = FEATURE_LAYER_REFS.get(refKey);
+      const targetLat = entry?.latlng?.[0] ?? Number(latOpt);
+      const targetLng = entry?.latlng?.[1] ?? Number(lngOpt);
+
+      if (map && Number.isFinite(targetLat) && Number.isFinite(targetLng)) {
+        const dur = animSec(0.9);
+        map.flyTo([targetLat, targetLng], Math.max(map.getZoom(), 9.5), {
+          animate: dur > 0,
+          duration: dur
+        });
+        setTimeout(async () => {
+          if (kind === 'plant') await renderPlants();
+          const refreshed = FEATURE_LAYER_REFS.get(refKey);
+          if (refreshed?.layer?.openPopup) {
+            refreshed.layer.openPopup();
+          }
+        }, dur > 0 ? 1050 : 120);
+      }
+    }
+
+    function buildSearchIndex() {
+      const items = [];
+      for (const f of FUTURE_PROJECTS_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : (f.geometry?.coordinates?.[0] || [p.lon, p.lat]);
+        items.push({
+          kind: 'future',
+          badgeCls: 'future',
+          badgeLbl: 'FUTURE',
+          id: p.id,
+          name: p.name,
+          sub: `${p.stage} • ${p.capacity_note || ''} • ${p.tickers || p.proponent}`,
+          haystack: `${p.name} ${p.proponent} ${p.owners} ${p.tickers} ${p.category} ${p.corridor}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      for (const f of TC_MAINLINE_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : (f.geometry?.coordinates?.[Math.floor((f.geometry?.coordinates?.length || 1) / 2)] || [0, 0]);
+        items.push({
+          kind: 'tc',
+          badgeCls: 'tc',
+          badgeLbl: 'TC GAS',
+          id: p.id,
+          name: p.name,
+          sub: `${p.system} • ${p.tickers || 'TRP.TO'} • ${p.capacity || ''}`,
+          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.tickers} ${p.region}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      for (const f of ENBRIDGE_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : (f.geometry?.coordinates?.[Math.floor((f.geometry?.coordinates?.length || 1) / 2)] || [0, 0]);
+        items.push({
+          kind: 'enbridge',
+          badgeCls: 'enbridge',
+          badgeLbl: 'ENBRIDGE',
+          id: p.id,
+          name: p.name,
+          sub: `${p.system || 'Enbridge'} • ${p.tickers || 'ENB.TO'}`,
+          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.tickers} ${p.type || ''}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      for (const f of PLANTS_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.coordinates || [0, 0];
+        items.push({
+          kind: 'plant',
+          badgeCls: 'plant',
+          badgeLbl: 'PLANT',
+          id: p.id,
+          name: p.name,
+          sub: `${p.capacity_mw ? p.capacity_mw + ' MW' : ''} • ${p.fuel}${p.tickers ? ' • ' + p.tickers : ''} • ${p.operator || p.state}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.fuel} ${p.state}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      for (const f of SUBSTATIONS_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.coordinates || [0, 0];
+        items.push({
+          kind: 'sub',
+          badgeCls: 'sub',
+          badgeLbl: 'SUB',
+          id: p.id,
+          name: p.name,
+          sub: `${p.voltage_kv || ''} kV • ${p.tickers || p.operator || p.state}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.state}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      for (const f of DATACENTERS_DATA?.features || []) {
+        const p = f.properties || {};
+        const c = f.geometry?.coordinates || [0, 0];
+        items.push({
+          kind: 'dc',
+          badgeCls: 'dc',
+          badgeLbl: 'DC',
+          id: p.id,
+          name: p.name,
+          sub: `${p.operator} • ${p.tickers || p.metro}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.metro}`.toLowerCase(),
+          lat: c[1], lon: c[0]
+        });
+      }
+      return items;
+    }
+
+    let kbSearchIndex = -1;
+    let lastGlobalMatches = [];
+
+    function runGlobalSearch(rawQuery) {
+      const box = document.getElementById('hud-global-search-results');
+      const input = document.getElementById('hud-global-search');
+      if (!box || !input) return;
+      const q = String(rawQuery || '').trim().toLowerCase();
+      if (q.length < 2) {
+        box.hidden = true;
+        box.innerHTML = '';
+        input.setAttribute('aria-expanded', 'false');
+        kbSearchIndex = -1;
+        lastGlobalMatches = [];
+        return;
+      }
+
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const index = buildSearchIndex();
+      lastGlobalMatches = index.filter(it => tokens.every(tok => it.haystack.includes(tok))).slice(0, 10);
+      kbSearchIndex = lastGlobalMatches.length ? 0 : -1;
+
+      if (!lastGlobalMatches.length) {
+        box.innerHTML = '<div style="padding:8px 10px; font-size:11.5px; color:#94a3b8;">No matching plants, future projects, gas nodes, or tickers.</div>';
+        box.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        return;
+      }
+
+      box.innerHTML = lastGlobalMatches.map((m, idx) => `
+        <button type="button" role="option" class="global-search-item ${idx === 0 ? 'kb-active' : ''}" data-idx="${idx}" onclick="focusMapFeature('${escHtml(m.kind)}','${escHtml(m.id)}',${m.lat},${m.lon})">
+          <span style="min-width:0;">
+            <span style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              <span class="search-kind-badge ${escHtml(m.badgeCls)}">${escHtml(m.badgeLbl)}</span>
+              <strong>${escHtml(m.name)}</strong>
+            </span>
+            <span style="display:block; font-size:10.5px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(m.sub)}</span>
+          </span>
+          <span style="color:#38bdf8;" aria-hidden="true">➔</span>
+        </button>`).join('');
+      box.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    (function wireGlobalSearchControls() {
+      const input = document.getElementById('hud-global-search');
+      const box = document.getElementById('hud-global-search-results');
+      if (input) {
+        input.addEventListener('input', (e) => runGlobalSearch(e.target.value));
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (box) box.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            input.blur();
+            return;
+          }
+          if (!lastGlobalMatches.length) return;
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            kbSearchIndex = (kbSearchIndex + 1) % lastGlobalMatches.length;
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            kbSearchIndex = (kbSearchIndex - 1 + lastGlobalMatches.length) % lastGlobalMatches.length;
+          } else if (e.key === 'Enter' && kbSearchIndex >= 0) {
+            e.preventDefault();
+            const pick = lastGlobalMatches[kbSearchIndex];
+            focusMapFeature(pick.kind, pick.id, pick.lat, pick.lon);
+            return;
+          }
+          if (box) {
+            box.querySelectorAll('.global-search-item').forEach((el, i) => el.classList.toggle('kb-active', i === kbSearchIndex));
+          }
+        });
+      }
+      window.addEventListener('keydown', (e) => {
+        if (!overlay || !overlay.classList.contains('unlocked')) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        }
+      });
+    })();
+
   </script>
 </body>
 </html>
