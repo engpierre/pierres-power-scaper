@@ -88,8 +88,7 @@ WINGET_FFMPEG_BIN_DIR = (
 
 TTS_BASE_URL = "http://127.0.0.1:7861"
 PIERRE_VOICE_ID = "pierre-clone-en-Male"
-OLLAMA_GENERATE_URL = "http://127.0.0.1:11434/api/generate"
-OLLAMA_MODEL_NAME = "qwen3.8-hardened:27b"
+OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 MIN_GPU1_FREE_MIB = 6000
 
 OUT_W = 1920
@@ -244,18 +243,30 @@ def unload_ollama_if_needed() -> None:
     info = query_gpu1_vram()
     if info is None or info[1] >= MIN_GPU1_FREE_MIB:
         return
-    payload = json.dumps({"model": OLLAMA_MODEL_NAME, "keep_alive": 0}).encode("utf-8")
-    req = urllib.request.Request(
-        OLLAMA_GENERATE_URL,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            resp.read()
-    except (urllib.error.URLError, TimeoutError, OSError):
-        pass
+        with urllib.request.urlopen(f"{OLLAMA_BASE_URL}/api/ps", timeout=10) as resp:
+            ps_data = json.loads(resp.read().decode("utf-8"))
+        models = ps_data.get("models") or []
+        names = list(dict.fromkeys(
+            str(m.get("name") or m.get("model") or "").strip()
+            for m in models
+            if (m.get("name") or m.get("model"))
+        ))
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+        names = []
+    for model_name in names:
+        payload = json.dumps({"model": model_name, "keep_alive": 0}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{OLLAMA_BASE_URL}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                resp.read()
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
     time.sleep(2.0)
     post = query_gpu1_vram()
     if post is not None and post[1] < MIN_GPU1_FREE_MIB:
