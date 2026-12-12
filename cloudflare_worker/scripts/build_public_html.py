@@ -543,10 +543,66 @@ TEAM_HUD_CSS = """
       text-transform: uppercase;
       margin-left: 4px;
     }
-    .swarm-stance-pill.bullish { background: rgba(16, 185, 129, 0.26); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.55); }
-    .swarm-stance-pill.watch { background: rgba(245, 158, 11, 0.24); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.55); }
-    .swarm-stance-pill.caution { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
-    .swarm-stance-pill.neutral { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.45); }
+    .swarm-stance-pill.stable { background: rgba(16, 185, 129, 0.26); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.55); }
+    .swarm-stance-pill.elevated { background: rgba(245, 158, 11, 0.24); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.55); }
+    .swarm-stance-pill.constraint { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+    .swarm-stance-pill.monitor { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.45); }
+    .dep-callout {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-left: 3px solid #38bdf8;
+      font-size: 11px;
+      color: #e2e8f0;
+      line-height: 1.4;
+    }
+    .dep-callout.gas {
+      border-color: rgba(245, 158, 11, 0.35);
+      border-left-color: #f59e0b;
+    }
+    .dep-callout-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: #7dd3fc;
+      margin-bottom: 3px;
+    }
+    .dep-callout.gas .dep-callout-title {
+      color: #fde047;
+    }
+    .fp-statutory-box {
+      margin-top: 4px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      font-size: 10.8px;
+      color: #f1f5f9;
+      line-height: 1.35;
+    }
+    .gas-share-pill {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8640;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(245, 158, 11, 0.65);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+      color: #fde047;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .gas-share-pill[hidden] { display: none; }
 
     /* Hollow double-ring Future Project map markers */
     .fp-marker-wrap {
@@ -699,13 +755,14 @@ TOPBAR_HTML = """  <header id="team-topbar" class="team-topbar" aria-label="Quic
       <button type="button" class="preset-pill" id="preset-corridor_watch" aria-pressed="false" onclick="applyQuickViewPreset('corridor_watch')">🛰️ Corridor Watch</button>
     </div>
     <div class="global-search-wrap">
-      <label for="hud-global-search" class="visually-hidden">Search active plants, future projects, gas corridors, and tickers</label>
+      <label for="hud-global-search" class="visually-hidden">Search active stations, future projects, gas gates, and licensees</label>
       <span class="global-search-icon" aria-hidden="true">🔍</span>
-      <input type="search" id="hud-global-search" class="global-search-input" placeholder="Search plant, project, ticker..." autocomplete="off" aria-expanded="false" aria-controls="hud-global-search-results" />
+      <input type="search" id="hud-global-search" class="global-search-input" placeholder="Search station, project, gate..." autocomplete="off" aria-expanded="false" aria-controls="hud-global-search-results" />
       <span class="global-search-kbd" aria-hidden="true">Ctrl+K</span>
       <div id="hud-global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div>
     </div>
-  </header>"""
+  </header>
+  <div id="gas-share-pill" class="gas-share-pill" hidden></div>"""
 
 BRIEF_AND_DRAWER_HTML = """    <section id="grid-brief-card" class="grid-brief-card" aria-label="Live IESO Telemetry and Daily Grid Brief" hidden>
       <div class="grid-brief-head">
@@ -752,7 +809,7 @@ BRIEF_AND_DRAWER_HTML = """    <section id="grid-brief-card" class="grid-brief-c
       </div>
     </section>
 
-    <aside id="intel-side-drawer" class="intel-side-drawer" aria-label="Future Projects and Swarm Intelligence Drawer" hidden>
+    <aside id="intel-side-drawer" class="intel-side-drawer" aria-label="Future Projects and Corridor Operational Drivers Drawer" hidden>
       <div class="intel-drawer-head">
         <h2 id="intel-drawer-title" class="intel-drawer-title">Future Projects</h2>
         <button type="button" id="intel-drawer-close" class="intel-close-btn" onclick="closeIntelDrawer()" aria-label="Close intelligence drawer">✕ Close</button>
@@ -861,13 +918,34 @@ AUTH_JS_BLOCK = """    // ======================================================
       return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
     }
 
-    function formatTickersHtml(tickersCsv) {
-      const list = String(tickersCsv || '')
-        .split(',')
-        .map(s => s.trim())
-        .filter(Boolean);
-      if (!list.length) return '';
-      return list.map(t => `<span class="ticker-pill">${escHtml(t)}</span>`).join(' ');
+    function sanitizeGovText(raw) {
+      let s = String(raw || '').replace(/\\s+/g, ' ').trim();
+      if (!s) return '';
+      s = s.replace(/\\s*\\((?:[A-Z0-9]{1,5}(?:\\.[A-Z]{1,3})?)(?:\\s*[,;/]\\s*[A-Z0-9]{1,5}(?:\\.[A-Z]{1,3})?)*\\)/g, '');
+      s = s.replace(/,\\s*(?:TRP\\.TO|ENB\\.TO|CPX\\.TO|FTS\\.TO|CCO\\.TO|H\\.TO|TA\\.TO|NPI\\.TO|8031\\.T|GEV|CEG|VST|CCJ|TRP|ENB)\\b/g, '');
+      s = s.replace(/\\b(?:TRP\\.TO|ENB\\.TO|CPX\\.TO|FTS\\.TO|CCO\\.TO|H\\.TO|TA\\.TO|NPI\\.TO|8031\\.T)\\b/g, '');
+      return s.replace(/\\s{2,}/g, ' ').replace(/\\(\\s*\\)/g, '').trim();
+    }
+
+    function translateGridStatus(rawStance) {
+      const k = String(rawStance || 'neutral').toLowerCase();
+      if (k === 'bullish') return { cls: 'stable', label: 'Stable' };
+      if (k === 'watch') return { cls: 'elevated', label: 'Elevated Risk' };
+      if (k === 'caution') return { cls: 'constraint', label: 'Constraint' };
+      return { cls: 'monitor', label: 'Monitor' };
+    }
+
+    function buildDownstreamLinksHtml(p) {
+      const list = Array.isArray(p?.downstream_power_plants) ? p.downstream_power_plants : [];
+      const summary = sanitizeGovText(p?.gas_electric_links || '');
+      if (!list.length && !summary) return '';
+      const cleanItems = list.map(item => `<li>${escHtml(sanitizeGovText(item))}</li>`).join('');
+      return `
+        <div class="dep-callout gas">
+          <div class="dep-callout-title">Downstream Gas–Electric Links</div>
+          ${summary ? `<div style="margin-bottom:4px;">${escHtml(summary)}</div>` : ''}
+          ${cleanItems ? `<ul style="margin:2px 0 0 15px; padding:0; color:#cbd5e1;">${cleanItems}</ul>` : ''}
+        </div>`;
     }
 
     function buildFacilityActionsHtml(lat, lon, assetOrName, operatorOpt) {
@@ -882,7 +960,7 @@ AUTH_JS_BLOCK = """    // ======================================================
       const satUrl = `https://www.google.com/maps/@?api=1&map_action=map&center=${latS},${lonS}&zoom=17&basemap=satellite`;
       const panoUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latS},${lonS}`;
       const officialUrl = getOfficialSiteUrl(asset);
-      const officialLabel = asset?.source_url ? 'Regulatory Source' : 'Official Site';
+      const officialLabel = asset?.source_url ? 'Official Regulatory Record' : 'Official Site';
       const osmUrl = `https://www.openstreetmap.org/?mlat=${latS}&mlon=${lonS}#map=16/${latS}/${lonS}`;
       return `
         <div class="facility-actions">
@@ -1278,10 +1356,10 @@ TEAM_JS_HELPERS = """
 
         const span = document.createElement('span');
         span.className = 'swarm-dock-badge';
-        const stance = String(sc.stance || 'neutral').toLowerCase();
-        const rScore = Math.round(Number(sc.risk_score || 0));
-        const oScore = Math.round(Number(sc.opportunity_score || 0));
-        span.innerHTML = `<span class="swarm-stance-pill ${escHtml(stance)}">${escHtml(stance)} R:${rScore} O:${oScore}</span>`;
+        const gs = translateGridStatus(sc.stance);
+        const stressIdx = Math.round(Number(sc.risk_score || 0));
+        const resIdx = Math.round(Number(sc.opportunity_score || 0));
+        span.innerHTML = `<span class="swarm-stance-pill ${gs.cls}">${escHtml(gs.label)} · Stress ${stressIdx} · Resilience ${resIdx}</span>`;
         btn.appendChild(span);
       });
     }
@@ -1383,6 +1461,19 @@ TEAM_JS_HELPERS = """
         openSwarmDriversDrawer(null);
       }
 
+      const gasPill = document.getElementById('gas-share-pill');
+      if (gasPill) {
+        if (presetKey === 'gas_electric') {
+          const gShare = LIVE_STATE?.telemetry?.fuel_mix?.share_pct?.gas;
+          gasPill.textContent = Number.isFinite(Number(gShare))
+            ? `🔥 Ontario Gas Share: ${Number(gShare).toFixed(1)}%`
+            : '🔥 Ontario Gas Share: Awaiting 08:15 UTC Ingest';
+          gasPill.hidden = false;
+        } else {
+          gasPill.hidden = true;
+        }
+      }
+
       syncSidebarLayerSwitches();
       renderAllLayers();
       if (presetKey === 'corridor_watch') {
@@ -1441,7 +1532,9 @@ TEAM_JS_HELPERS = """
           ? `${mwDelta > 0 ? '+' : ''}${Math.round(mwDelta).toLocaleString()} MW`
           : (p.capacity_note ? p.capacity_note.slice(0, 24) : 'Gas Capacity');
         const pausedCls = p.stage === 'paused' ? 'paused' : '';
-        const warnIcon = p.stage === 'paused' ? '⚠️ ' : '';
+        const warnIcon = p.stage === 'paused' ? '⏸ ' : '';
+        const statText = p.statutory_status || String(p.stage || '').replace(/_/g, ' ');
+        const asOfDate = String(p.updated_at || '').slice(0, 10) || '--';
         return `
           <div class="fp-card" role="button" tabindex="0" onclick="focusMapFeature('future', '${escHtml(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();focusMapFeature('future','${escHtml(p.id)}');}">
             <div class="fp-card-top">
@@ -1450,13 +1543,14 @@ TEAM_JS_HELPERS = """
             </div>
             <div class="fp-meta-row">
               <span class="stage-pill ${pausedCls}">${escHtml(String(p.stage || '').replace(/_/g, ' '))}</span>
-              <span>${escHtml(String(p.category || '').replace(/_/g, ' '))}</span>
+              ${p.regulator_name ? `<span>${escHtml(p.regulator_name)}</span>` : ''}
               <span>• Target ${escHtml(p.target_year || 'TBD')}</span>
             </div>
+            <div class="fp-statutory-box">${escHtml(statText)}</div>
             <div class="fp-meta-row">
-              <span>${escHtml(p.proponent)}</span>
-              ${formatTickersHtml(p.tickers)}
-              <a href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#7dd3fc; font-weight:700; margin-left:auto;">Source ↗</a>
+              <span>Licensee: ${escHtml(p.proponent)}</span>
+              <span style="color:#94a3b8;">Data As Of ${escHtml(asOfDate)}</span>
+              <a href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#7dd3fc; font-weight:700; margin-left:auto;">Official Regulatory / Operator Record ↗</a>
             </div>
           </div>`;
       }).join('');
@@ -1474,38 +1568,38 @@ TEAM_JS_HELPERS = """
       if (!drawer || !body) return;
 
       const scores = Array.isArray(LIVE_STATE?.swarm_scores) ? LIVE_STATE.swarm_scores : [];
-      if (title) title.textContent = `Swarm Corridor Watch (${scores.length})`;
+      if (title) title.textContent = `Corridor Operational Drivers (${scores.length})`;
 
       const brief = LIVE_STATE?.daily_brief;
       const briefSummaryHtml = brief ? `
         <div class="fp-card" style="cursor:default; border-color:rgba(56,189,248,0.42);">
-          <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase;">Weekday Brief • As of ${escHtml(LIVE_STATE?.telemetry?.obs_date || brief.brief_date || '--')}</div>
+          <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase;">Weekday Grid Brief • Data As Of ${escHtml(LIVE_STATE?.telemetry?.obs_date || brief.brief_date || '--')}</div>
           <div style="font-size:12px; font-weight:700; color:#fff;">${escHtml(brief.headline)}</div>
           <div style="font-size:11px; color:#cbd5e1;">${escHtml(brief.intertie_corridor_watch)}</div>
         </div>` : '';
 
       const cardsHtml = scores.map(sc => {
-        const stance = String(sc.stance || 'neutral').toLowerCase();
+        const gs = translateGridStatus(sc.stance);
         const drivers = Array.isArray(sc.drivers) ? sc.drivers : [];
         const focused = focusCorridorId && sc.corridor_id === focusCorridorId;
         return `
           <div class="fp-card" style="cursor:default; ${focused ? 'border-color:#38bdf8; background:rgba(3,105,161,0.22);' : ''}">
             <div class="fp-card-top">
               <span class="fp-card-name">${escHtml(sc.corridor_name || sc.corridor_id)}</span>
-              <span class="swarm-stance-pill ${escHtml(stance)}">${escHtml(stance)}</span>
+              <span class="swarm-stance-pill ${gs.cls}">${escHtml(gs.label)}</span>
             </div>
             <div class="fp-meta-row">
-              <span style="color:#fda4af; font-weight:800;">Risk ${Math.round(Number(sc.risk_score || 0))}/100</span>
+              <span style="color:#fda4af; font-weight:800;">Corridor Stress ${Math.round(Number(sc.risk_score || 0))}/100</span>
               <span>•</span>
-              <span style="color:#6ee7b7; font-weight:800;">Opp ${Math.round(Number(sc.opportunity_score || 0))}/100</span>
-              <span style="margin-left:auto; color:#94a3b8;">${escHtml(String(sc.updated_at || '').slice(0, 10))}</span>
+              <span style="color:#6ee7b7; font-weight:800;">System Resilience ${Math.round(Number(sc.opportunity_score || 0))}/100</span>
+              <span style="margin-left:auto; color:#94a3b8;">As of ${escHtml(String(sc.updated_at || '').slice(0, 10))}</span>
             </div>
             <div style="font-size:11.5px; color:#e2e8f0; line-height:1.35;">${escHtml(sc.summary)}</div>
-            ${drivers.length ? `<ul style="margin:2px 0 0 16px; padding:0; font-size:11px; color:#cbd5e1; line-height:1.35;">${drivers.map(d => `<li>${escHtml(d)}</li>`).join('')}</ul>` : ''}
+            ${drivers.length ? `<ul style="margin:2px 0 0 16px; padding:0; font-size:11px; color:#cbd5e1; line-height:1.35;">${drivers.map(d => `<li>${escHtml(sanitizeGovText(d))}</li>`).join('')}</ul>` : ''}
           </div>`;
       }).join('');
 
-      body.innerHTML = `${briefSummaryHtml}${cardsHtml || '<div style="color:#94a3b8; font-size:12px;">No swarm corridor scores published yet.</div>'}`;
+      body.innerHTML = `${briefSummaryHtml}${cardsHtml || '<div style="color:#94a3b8; font-size:12px;">No corridor operational assessments published yet.</div>'}`;
       drawer.hidden = false;
     }
 
@@ -1535,6 +1629,7 @@ TEAM_JS_HELPERS = """
       } else if (key === 'datacenters') {
         filterState.master.datacenters = !filterState.master.datacenters;
       }
+
       syncSidebarLayerSwitches();
       renderAllLayers();
       announceStatus(`Toggled legend item ${key}`);
@@ -1578,12 +1673,13 @@ TEAM_JS_HELPERS = """
                 </div>
                 <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
                   <span style="color:#94a3b8;">System:</span><span style="color:#fde047; font-weight:700;">${escHtml(p.system)}</span>
-                  <span style="color:#94a3b8;">Owners:</span><span style="color:#f1f5f9;">${escHtml(p.owners || p.operator)}</span>
-                  ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                  <span style="color:#94a3b8;">Licensee / Operator:</span><span style="color:#f1f5f9;">${escHtml(p.operator || p.owners)}</span>
+                  ${p.owners ? `<span style="color:#94a3b8;">Corporate Ownership:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
                   <span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity || 'CER Group 1')}</span>
                   <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.status || 'Operational')}</span>
                 </div>
-                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.description)}</p>` : ''}
+                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(sanitizeGovText(p.description))}</p>` : ''}
+                ${buildDownstreamLinksHtml(p)}
                 ${actionsHtml}
               </div>`);
           }
@@ -1613,11 +1709,12 @@ TEAM_JS_HELPERS = """
                 </div>
                 <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
                   <span style="color:#94a3b8;">Kind:</span><span style="color:#fde047; font-weight:700;">${escHtml(String(p.asset_kind || 'interconnect').replace(/_/g, ' '))}</span>
-                  <span style="color:#94a3b8;">Owners:</span><span style="color:#f1f5f9;">${escHtml(p.owners || p.operator)}</span>
-                  ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+                  <span style="color:#94a3b8;">Licensee / Operator:</span><span style="color:#f1f5f9;">${escHtml(p.operator || p.owners)}</span>
+                  ${p.owners ? `<span style="color:#94a3b8;">Corporate Ownership:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
                   <span style="color:#94a3b8;">Capacity:</span><span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity)}</span>
                 </div>
-                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.description)}</p>` : ''}
+                ${p.description ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(sanitizeGovText(p.description))}</p>` : ''}
+                ${buildDownstreamLinksHtml(p)}
                 ${actionsHtml}
               </div>`);
           }
@@ -1659,7 +1756,7 @@ TEAM_JS_HELPERS = """
             const mwShort = mw !== 0 ? `${mw > 0 ? '+' : ''}${Math.round(mw)} MW` : String(p.category || '').replace('_', ' ');
             const icon = L.divIcon({
               className: 'fp-custom-icon',
-              html: `<div class="fp-marker-wrap" title="${escHtml(p.name)}"><div class="fp-ring-outer ${paused ? 'fp-ring-paused' : ''}">${paused ? '⚠️' : '<div class="fp-ring-inner"></div>'}</div><span class="fp-marker-pill">${escHtml(mwShort)}</span></div>`,
+              html: `<div class="fp-marker-wrap" title="${escHtml(p.name)}"><div class="fp-ring-outer ${paused ? 'fp-ring-paused' : ''}">${paused ? '⏸' : '<div class="fp-ring-inner"></div>'}</div><span class="fp-marker-pill">${escHtml(mwShort)}</span></div>`,
               iconSize: [72, 42],
               iconAnchor: [36, 13]
             });
@@ -1678,26 +1775,31 @@ TEAM_JS_HELPERS = """
       FEATURE_LAYER_REFS.set(`future:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
       const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
       const paused = p.stage === 'paused';
+      const statText = p.statutory_status || String(p.stage || '').replace(/_/g, ' ');
+      const asOfDate = String(p.updated_at || '').slice(0, 10) || '--';
       layer.bindPopup(`
         <div style="font-family:inherit;">
           <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-            <span>${paused ? '⚠️' : '🚧'}</span>
+            <span>${paused ? '⏸' : '🚧'}</span>
             <strong style="font-size:13px; color:#fff;">${escHtml(p.name)}</strong>
           </div>
           <div style="display:grid; grid-template-columns:auto 1fr; gap:4px 8px; font-size:11px;">
             <span style="color:#94a3b8;">Regulatory Stage:</span>
-            <span><span class="stage-pill ${paused ? 'paused' : ''}">${escHtml(String(p.stage || '').replace(/_/g, ' '))}</span></span>
+            <span><span class="stage-pill ${paused ? 'paused' : ''}">${escHtml(String(p.stage || '').replace(/_/g, ' '))}</span>${p.regulator_name ? ` <span style="color:#cbd5e1; font-weight:700;">• ${escHtml(p.regulator_name)}</span>` : ''}</span>
+            <span style="color:#94a3b8;">Statutory Status:</span>
+            <span style="color:#fde047; font-weight:700;">${escHtml(statText)}</span>
             <span style="color:#94a3b8;">Capacity / Delta:</span>
             <span style="color:#38bdf8; font-weight:700;">${escHtml(p.capacity_note || (p.mw_delta ? p.mw_delta + ' MW' : 'Expansion'))}</span>
-            <span style="color:#94a3b8;">Target In-Service:</span>
+            <span style="color:#94a3b8;">Target Window:</span>
             <span style="color:#f1f5f9; font-weight:700;">${escHtml(p.target_year || 'TBD')} (${escHtml(p.corridor)})</span>
-            <span style="color:#94a3b8;">Proponent:</span>
+            <span style="color:#94a3b8;">Licensee / Proponent:</span>
             <span style="color:#f1f5f9;">${escHtml(p.proponent)}</span>
-            <span style="color:#94a3b8;">Owners:</span>
+            <span style="color:#94a3b8;">Corporate Ownership:</span>
             <span style="color:#cbd5e1;">${escHtml(p.owners || p.proponent)}</span>
-            ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+            <span style="color:#94a3b8;">Data As Of:</span>
+            <span style="color:#94a3b8;">${escHtml(asOfDate)}</span>
           </div>
-          ${p.milestone_notes ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.milestone_notes)}</p>` : ''}
+          ${p.milestone_notes ? `<div class="dep-callout"><div class="dep-callout-title">Regulatory Record &amp; Milestones</div><div>${escHtml(sanitizeGovText(p.milestone_notes))}</div></div>` : ''}
           ${actionsHtml}
         </div>`);
     }
@@ -1756,8 +1858,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'FUTURE',
           id: p.id,
           name: p.name,
-          sub: `${p.stage} • ${p.capacity_note || ''} • ${p.tickers || p.proponent}`,
-          haystack: `${p.name} ${p.proponent} ${p.owners} ${p.tickers} ${p.category} ${p.corridor}`.toLowerCase(),
+          sub: `${p.regulator_name || p.stage} • ${p.capacity_note || ''} • ${p.proponent}`,
+          haystack: `${p.name} ${p.proponent} ${p.owners} ${p.statutory_status || ''} ${p.regulator_name || ''} ${p.category} ${p.corridor}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1770,8 +1872,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'TC GAS',
           id: p.id,
           name: p.name,
-          sub: `${p.system} • ${p.tickers || 'TRP.TO'} • ${p.capacity || ''}`,
-          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.tickers} ${p.region}`.toLowerCase(),
+          sub: `${p.system} • ${p.operator || 'TC Energy'} • ${p.capacity || ''}`,
+          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.region} ${p.gas_electric_links || ''}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1784,8 +1886,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'ENBRIDGE',
           id: p.id,
           name: p.name,
-          sub: `${p.system || 'Enbridge'} • ${p.tickers || 'ENB.TO'}`,
-          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.tickers} ${p.type || ''}`.toLowerCase(),
+          sub: `${p.system || 'Enbridge'} • ${p.operator || 'Enbridge Inc.'}`,
+          haystack: `${p.name} ${p.system} ${p.operator} ${p.owners} ${p.type || ''} ${p.gas_electric_links || ''}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1798,8 +1900,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'PLANT',
           id: p.id,
           name: p.name,
-          sub: `${p.capacity_mw ? p.capacity_mw + ' MW' : ''} • ${p.fuel}${p.tickers ? ' • ' + p.tickers : ''} • ${p.operator || p.state}`,
-          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.fuel} ${p.state}`.toLowerCase(),
+          sub: `${p.capacity_mw ? p.capacity_mw + ' MW' : ''} • ${p.fuel} • ${p.operator || p.state}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.fuel} ${p.state} ${p.notes || ''}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1812,8 +1914,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'SUB',
           id: p.id,
           name: p.name,
-          sub: `${p.voltage_kv || ''} kV • ${p.tickers || p.operator || p.state}`,
-          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.state}`.toLowerCase(),
+          sub: `${p.voltage_kv || ''} kV • ${p.operator || p.state}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.state}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1826,8 +1928,8 @@ TEAM_JS_HELPERS = """
           badgeLbl: 'DC',
           id: p.id,
           name: p.name,
-          sub: `${p.operator} • ${p.tickers || p.metro}`,
-          haystack: `${p.name} ${p.operator} ${p.owners} ${p.tickers} ${p.metro}`.toLowerCase(),
+          sub: `${p.operator} • ${p.metro}`,
+          haystack: `${p.name} ${p.operator} ${p.owners} ${p.metro}`.toLowerCase(),
           lat: c[1], lon: c[0]
         });
       }
@@ -1857,7 +1959,7 @@ TEAM_JS_HELPERS = """
       kbSearchIndex = lastGlobalMatches.length ? 0 : -1;
 
       if (!lastGlobalMatches.length) {
-        box.innerHTML = '<div style="padding:8px 10px; font-size:11.5px; color:#94a3b8;">No matching plants, future projects, gas nodes, or tickers.</div>';
+        box.innerHTML = '<div style="padding:8px 10px; font-size:11.5px; color:#94a3b8;">No matching stations, future projects, or gas nodes.</div>';
         box.hidden = false;
         input.setAttribute('aria-expanded', 'true');
         return;
@@ -2092,10 +2194,12 @@ def main() -> None:
       FEATURE_LAYER_REFS.set(`plant:${p.id}`, { layer, latlng: [coords[1], coords[0]] });
       const actionsHtml = buildFacilityActionsHtml(coords[1], coords[0], p);
       const color = getFuelColor(p.fuel);
+      const unitCount = Number(p.unit_count || 1);
+      const unitNoun = String(p.fuel || '').toLowerCase() === 'nuclear' ? 'CANDU Units' : 'Units';
       const capText = p.capacity_mw
-        ? `${p.capacity_mw.toLocaleString()} MW${Number(p.unit_count || 1) > 1 ? ` (${p.unit_count} units)` : ''}`
+        ? `${p.capacity_mw.toLocaleString()} MW${unitCount > 1 ? ` · ${unitCount} ${unitNoun}` : ''}`
         : 'N/A';
-      const tickersHtml = formatTickersHtml(p.tickers);
+      const cleanNotes = sanitizeGovText(p.notes);
       layer.bindPopup(`
         <div style="font-family: inherit;">
           <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
@@ -2107,16 +2211,15 @@ def main() -> None:
             <span style="color:${color}; font-weight:700; text-transform:uppercase;">${escHtml(p.fuel)}</span>
             <span style="color:#94a3b8;">Capacity:</span>
             <span style="color:#38bdf8; font-weight:700;">${escHtml(capText)}</span>
-            <span style="color:#94a3b8;">Operator:</span>
+            <span style="color:#94a3b8;">Licensee / Operator:</span>
             <span style="color:#f1f5f9; font-weight:600;">${escHtml(p.operator || 'Independent')}</span>
-            ${p.owners ? `<span style="color:#94a3b8;">Owners:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
-            ${tickersHtml ? `<span style="color:#94a3b8;">Tickers:</span><span>${tickersHtml}</span>` : ''}
+            ${p.owners ? `<span style="color:#94a3b8;">Corporate Ownership:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
             <span style="color:#94a3b8;">Jurisdiction:</span>
             <span>${escHtml(p.state ? p.state + ', ' : '')}${escHtml(p.country || 'Canada')}</span>
             <span style="color:#94a3b8;">Status:</span>
             <span style="color:${p.status === 'refurbishment' ? '#fde047' : '#10b981'}; font-weight:700;">● ${escHtml(p.status || 'Operating')}</span>
           </div>
-          ${p.notes ? `<p style="margin-top:7px; font-size:11px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:5px;">${escHtml(p.notes)}</p>` : ''}
+          ${cleanNotes ? `<div class="dep-callout"><div class="dep-callout-title">Grid Role &amp; Upstream Dependency</div><div>${escHtml(cleanNotes)}</div></div>` : ''}
           ${actionsHtml}
         </div>
       `);
@@ -2257,7 +2360,7 @@ def main() -> None:
               </div>
             </div>
           `);"""
-    new_sub_dc_end = """                ${p.tickers ? `<span style="color:#94a3b8;">Tickers:</span><span>${formatTickersHtml(p.tickers)}</span>` : ''}
+    new_sub_dc_end = """                ${p.owners ? `<span style="color:#94a3b8;">Corporate Ownership:</span><span style="color:#cbd5e1;">${escHtml(p.owners)}</span>` : ''}
                 <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● ${escHtml(p.status || 'Operational')}</span>
               </div>
               ${actionsHtml}
@@ -2282,7 +2385,8 @@ def main() -> None:
     old_enb_line_end = """                ${p.description ? `<p style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">${p.description}</p>` : ''}
               </div>
             `);"""
-    new_enb_line_end = """                ${p.description ? `<p style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">${p.description}</p>` : ''}
+    new_enb_line_end = """                ${p.description ? `<p style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">${escHtml(sanitizeGovText(p.description))}</p>` : ''}
+                ${buildDownstreamLinksHtml(p)}
                 ${actionsHtml}
               </div>
             `);"""
@@ -2336,6 +2440,7 @@ def main() -> None:
             `);"""
     new_enb_hub_end = """                  <span style="color:#94a3b8;">Status:</span><span style="color:#10b981; font-weight:700;">● Operational</span>
                 </div>
+                ${buildDownstreamLinksHtml(p)}
                 ${actionsHtml}
               </div>
             `);"""
@@ -2517,6 +2622,9 @@ def main() -> None:
     assert "La Grande" not in html and "Bruce Nuclear" not in html, "baked asset leaked!"
     assert "services1.arcgis.com" not in html, "direct HIFLD ArcGIS call still present!"
     assert "setInterval(" not in html, "setInterval background polling forbidden!"
+    assert "formatTickersHtml" not in html, "ticker UI renderer still present!"
+    assert "Grid Role &amp; Upstream Dependency" in html
+    assert "Downstream Gas–Electric Links" in html
     assert "loadProtectedHudData" in html
     assert "/api/topology" in html and "/api/live" in html and "/api/gis/hv-lines" in html
     assert html.count("${actionsHtml}") >= 5

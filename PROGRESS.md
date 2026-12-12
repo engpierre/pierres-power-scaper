@@ -119,6 +119,13 @@
   - Exposed `statutory_status` + `regulator_name` on `GET /api/topology` and updated `ACTIVE_PIPELINE_STAGES` in `src/signals.js` for `licensed_construction`.
   - Verified: `test_statutory_brief.mjs` + `test_signals_unit.mjs` pass, remote D1 shows all `6` CNSC statutory statuses cleanly, and live `https://pierrepowerscraper.ca` passes `/api/topology` (`200`, `361.0 ms`), `/api/live` (`200`, `187.2 ms`), `/api/market-signals` (`200`, `205.1 ms`), `/api/snapshot` (`410`), and Playwright UI (`0` `pageerror`s, `0` post-unlock `console.error`s). *(Note: live `POST /api/admin/refresh` trigger unexercised locally because `ADMIN_REFRESH_TOKEN` resides only in Cloudflare Secrets.)*
 
+### Updated Step 5 — Regulator-Safe Team HUD Upgrade (2026-12-11)
+- **Neutral Operational & Regulatory HUD (`scripts/build_public_html.py` -> `public/index.html`, `437.2 KB`, Worker Version `90b47397-8f8f-4a4b-9239-6714f9b8593e`):**
+  - Stripped all stock ticker pills/symbols and trading terminology from popups, search results, drawers, and bottom corridor dock (`Grid Status`: `Stable` / `Monitor` / `Elevated Risk` / `Constraint`; `Corridor Stress` / `System Resilience`; `Licensee / Operator` & `Corporate Ownership`; `Official Regulatory / Operator Record`).
+  - Added highlighted `Grid Role & Upstream Dependency` boxes on plant popups (`CANDU Units` count for nuclear, sanitized upstream fuel dependency notes), `Downstream Gas–Electric Links` boxes on TC Mainline/Enbridge popups, exact `statutory_status` + `regulator_name` + `Data As Of` cards/popups, `⏸` pause markers/icons, and floating `#gas-share-pill` surfacing live Ontario Gas share `%` under `Gas–Electric Links`.
+- **Headless Chromium Verification (`verify_step5_recheck.py`):**
+  - Verified `0` forbidden DOM ticker/trading terms across presets/drawers/popups/body, `/api/gis/hv-lines` zoom-9 proxy streaming (`2` calls, `0` direct `services1.arcgis.com` calls, `0` `/api/snapshot` calls), clickable legend toggles, `1200x800` responsive non-overlap, all `6` searches (`Bruce nuclear`, `Bruce C`, `Wesleyville`, `Pickering nuclear/NGS`, `Port Hope`, `Parkway Gate`), `0` `pageerror`s, and `0` post-unlock `console.error`s.
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis
