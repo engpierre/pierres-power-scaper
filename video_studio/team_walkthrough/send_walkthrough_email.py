@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -56,10 +57,25 @@ def prepare_local_proton_session() -> None:
 
 
 def main() -> int:
-    if not VIDEO_PATH.exists():
-        raise FileNotFoundError(f"Missing video: {VIDEO_PATH}")
+    parser = argparse.ArgumentParser(description="Send a 16:9 Power Scraper walkthrough video via Proton Mail.")
+    parser.add_argument("--video", default=VIDEO_PATH.name, help="Video filename or path (resolved relative to script folder)")
+    parser.add_argument("--to", default="", help="Override recipient email address")
+    parser.add_argument("--subject", default="", help="Override email subject")
+    parser.add_argument("--body", default="", help="Override email body text")
+    parser.add_argument("--receipt", default=RECEIPT_PATH.name, help="Receipt JSON filename or path inside script folder")
+    args = parser.parse_args()
 
-    size_bytes = VIDEO_PATH.stat().st_size
+    video_path = Path(args.video)
+    if not video_path.is_absolute():
+        video_path = WORK_DIR / video_path
+    receipt_path = Path(args.receipt)
+    if not receipt_path.is_absolute():
+        receipt_path = WORK_DIR / receipt_path
+
+    if not video_path.exists():
+        raise FileNotFoundError(f"Missing video: {video_path}")
+
+    size_bytes = video_path.stat().st_size
     size_mb = size_bytes / (1024 * 1024)
     env_vals = etp._parse_env_readonly(etp.EMAIL_AGENT_ENV)
     from_email = (
@@ -67,7 +83,8 @@ def main() -> int:
         or env_vals.get("PROTON_EMAIL", "").strip()
     )
     to_email = (
-        env_vals.get("DEFAULT_EMAIL_RECIPIENT", "").strip()
+        args.to.strip()
+        or env_vals.get("DEFAULT_EMAIL_RECIPIENT", "").strip()
         or env_vals.get("AUTHORIZED_SENDERS", "").split(",")[0].strip()
     )
     login_email = env_vals.get("PROTON_EMAIL", "").strip() or from_email
@@ -78,20 +95,20 @@ def main() -> int:
     prepare_local_proton_session()
     etp.SESSION_ROOT = SESSION_DIR
 
-    subject = "[10 DEC 2026] Pierre's Power Scraper — 16:9 Team Walkthrough Video"
-    body = (
-        "TEAM WALKTHROUGH VIDEO — PIERRE'S POWER SCRAPER (16:9 / 1080p)\n"
+    subject = args.subject.strip() or "[12 DEC 2026] Power Scraper — 16:9 Retina Team Walkthrough Video (iPad / QuickTime Ready)"
+    body = args.body.strip() or (
+        "TEAM WALKTHROUGH VIDEO — POWER SCRAPER (16:9 / 1080p RETINA, IPAD / QUICKTIME READY)\n"
         "------------------------------------------------------------\n"
-        "Attached is the email-ready team walkthrough covering the D1-backed grid map "
-        "(1,876 plants, 43 bulk substations, 30 datacenters, 14 Enbridge corridors), "
-        "daily 06:15 EST IESO telemetry + AI Grid Brief, and the 4-button Satellite / "
-        "Street View / Official Site / OSM inspection workflow.\n\n"
-        "LINKS & TELEMETRY:\n"
+        "Attached is the synced English walkthrough captured at 2x Retina from https://pierrepowerscraper.ca, "
+        "covering 1,837 consolidated power stations (including Bruce Power's 6,550 MW / 8 CANDU units, Darlington, and Pickering), "
+        "43 bulk substations, 30 hyperscale datacenters, 16 TC Canadian Mainline upstream corridors/gates, "
+        "14 Enbridge corridors, weekday 08:15 UTC IESO telemetry + neutral AI Grid Brief, and 20 December 2026 "
+        "CNSC/CER/OEB/IESO Future Projects.\n\n"
+        "LINKS & SPEC:\n"
         "------------------------------------------------------------\n"
-        "- Live Worker App: https://power-scraper-worker.engpierre.workers.dev\n"
-        "- Custom Domain:   https://pierrepowerscraper.ca\n"
-        f"- Attachment:      {VIDEO_PATH.name} ({size_mb:.2f} MB)\n"
-        "- Spec:            76.73s | 1920x1080 (16:9) | 30fps | H.264 + AAC\n"
+        "- Live App:   https://pierrepowerscraper.ca\n"
+        f"- Attachment: {video_path.name} ({size_mb:.2f} MB)\n"
+        "- Spec:       92.37s | 1920x1080 (16:9) | 30fps | H.264 (avc1) BT.709 TV-range + 48 kHz AAC Stereo\n"
     )
 
     used_headless = True
@@ -101,7 +118,7 @@ def main() -> int:
             to_email=to_email,
             subject=subject,
             body=body,
-            video_path=VIDEO_PATH,
+            video_path=video_path,
             login_email=login_email,
             login_password=login_password,
             headless=True,
@@ -119,7 +136,7 @@ def main() -> int:
             to_email=to_email,
             subject=subject,
             body=body,
-            video_path=VIDEO_PATH,
+            video_path=video_path,
             login_email=login_email,
             login_password=login_password,
             headless=False,
@@ -132,14 +149,14 @@ def main() -> int:
         "from_address": from_email,
         "to_address": to_email,
         "subject": subject,
-        "attachment_path": str(VIDEO_PATH),
+        "attachment_path": str(video_path),
         "attachment_size_bytes": size_bytes,
         "status": "SENT_VERIFIED",
         "headless_mode": used_headless,
         "notes": note,
     }
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print(f"STATUS={receipt['status']} TO={to_email} SIZE={size_mb:.2f}MB RECEIPT={RECEIPT_PATH}")
+    receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    print(f"STATUS={receipt['status']} TO={to_email} SIZE={size_mb:.2f}MB RECEIPT={receipt_path}")
     return 0
 
 
