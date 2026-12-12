@@ -136,6 +136,15 @@
   - Exported `power_scraper_team_walkthrough.mp4` (`15.48 MB`, `92.37s`) and `power_scraper_team_walkthrough_no_avatar.mp4` (`15.37 MB`, `92.37s`); `ffprobe` verified `1920x1080`, `h264(avc1)`, `yuv420p/tv/bt709/bt709/bt709`, `aac 48000Hz 2ch`, and stripped container tags (`-map_metadata -1`).
   - Inspected `4` QC frames confirming full-bleed Retina sharpness, zero gray padding, QuickTime scrubber clearance, visible `Bruce nuclear` (`6,550 MW · 8 CANDU Units`) + `Goreway` + `Bruce C` (`Nov 27, 2026`), and `GPU1_VRAM_AFTER=(0, 16050)`.
 
+### Step 6A-Team — Physical Security, Canadian Industry Risk & AI Triage Video (2026-12-12)
+- **Audio-First 2x Retina Pipeline (`video_studio/team_walkthrough/render_security_ai.py`):**
+  - Built dedicated colleague-to-colleague English physical-security & critical-infrastructure walkthrough targeting `https://pierrepowerscraper.ca` (`4` beats: National AI Triage + Weekday Brief, Corridor Watch + `Milton 500 kV Switching Station`, `Gas–Electric Links` + TC Mainline / Dawn / Parkway -> `Goreway power station` `Grid Role & Upstream Dependency`, and `Future Projects` 2027–2032 chip taps + Montreal `-450 MW` / `Waasigan` / `Bowmanville-GTA 500 kV`), while leaving existing `power_scraper_team_walkthrough*.mp4` untouched.
+  - Sequential `cuda:1` Qwen3-TTS (`atempo=1.04`, 2-pass EBU R128 loudnorm, `48 kHz` stereo, `1.5s` lead-in/tail-out -> `89.42s`) + CPU `faster-whisper` (`base.en` int8) word alignment driving `38` live Playwright cues (`MAX_CUE_DRIFT=0.013s`, max inter-cue gap `3.328s`) at `1440x810` Retina 2x (`2880x1620` CDP downsampled via Lanczos to `1920x1080`), session-only DOM sanitization (`Grid Intel HUD`, zero personal names or stock tickers), upper-right speech-gated MuseTalk avatar (`170x170` at `10%` right / `11%` top), and QuickTime-safe captions (`y ~ 0.855`).
+- **Exports, Metadata & Visual Verification:**
+  - Exported `power_scraper_team_security_ai.mp4` (`22.23 MB`, `89.42s`) and `power_scraper_team_security_ai_clean.mp4` (`22.04 MB`, `89.42s`); `ffprobe` verified `1920x1080`, `h264(avc1)`, `yuv420p/tv/bt709/bt709/bt709`, `aac 48000Hz 2ch`, and stripped metadata (`-map_metadata -1`).
+  - Visually inspected `5` QC frames (`qc/security_ai/`) confirming zero lead-in avatar bleed, left-docked AI brief/drawers clearing upper-right avatar sky space, full `Goreway power station` clearance below `#gas-share-pill`, sharp 2x Retina popups, QuickTime scrubber caption clearance, and `GPU1_VRAM_AFTER=(0, 16050)`.
+  - *(Note: Live remote D1 `swarm_scores` currently contains `1` seeded corridor [`qc-ny-chpe`], preserved untouched per subsystem isolation rules; seeding `5–6` additional Canadian corridors makes Beat 2 light up even further on a `~2 min` `--reuse-audio --reuse-avatar` re-capture.)*
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis
