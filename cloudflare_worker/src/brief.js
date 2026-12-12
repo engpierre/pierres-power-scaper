@@ -3,7 +3,10 @@ export const FALLBACK_MODEL = "@cf/openai/gpt-oss-20b";
 export const FRESHNESS_WINDOW_MS = 120 * 60 * 60 * 1000; // 120 hours (5 days across weekends & 3-day holidays)
 
 const SYSTEM_PROMPT =
-  "You are a factual North American power grid analyst. Use ONLY the provided JSON digest (today's IESO demand, Nuclear-vs-Gas and renewable fuel-mix shares, intertie telemetry, seeded corridor infrastructure counts, and queued future_projects bottlenecks). Highlight Ontario's Nuclear-vs-Gas share and key corridor buildouts/load shocks when present. Never invent MW figures, outages, dates, or facilities. Plain executive tone, zero hype.";
+  "You are a neutral North American power grid operations and regulatory analyst. Use ONLY the provided JSON digest (today's IESO demand, Nuclear-vs-Gas and renewable fuel-mix shares, intertie telemetry, nuclear_refurbishment_context including Pickering Units 5-8 shut down September 2026 and Bruce Unit 5 MCR outage initiated November 2026, corridor gas/transmission infrastructure, and future_projects statutory statuses). Ground the summary on Nuclear-vs-Gas share, nuclear refurbishment outages, and upstream gas/corridor dependencies using neutral operational and infrastructure-governance language. Strictly avoid financial, investment, or trading terms (never use bullish, bearish, upside, downside, stock, stocks, equity, buy, sell, or ticker symbols). Never invent MW figures, dates, licences, or Commission decisions.";
+
+const FORBIDDEN_FINANCE_RE =
+  /\b(?:bullish|bearish|upside|downside|stock|stocks|equities|buy\s+rating|sell\s+rating|outperform|underperform|TRP|ENB|CPX|FTS|CCO|GEV|CEG|VST|CCJ|TA|BEP)(?:\.TO)?\b/i;
 
 const BRIEF_JSON_SCHEMA = {
   type: "object",
@@ -41,6 +44,9 @@ export function validateBriefPayload(rawObj) {
   for (const key of required) {
     const val = typeof rawObj[key] === "string" ? rawObj[key].replace(/\s+/g, " ").trim() : "";
     if (!val) throw new Error(`missing_or_empty_${key}`);
+    if (FORBIDDEN_FINANCE_RE.test(val)) {
+      throw new Error(`forbidden_financial_language_${key}`);
+    }
     clean[key] = key === "headline" ? clampHeadline(val, 110) : val;
   }
   return clean;
@@ -103,7 +109,7 @@ export async function generateGridBrief(env, digest) {
   }
 
   const userContent =
-    "Summarize this grounded North American power grid digest strictly in the required JSON schema. Explicitly include Ontario Nuclear vs. Gas generation share and notable corridor bottlenecks from future_projects_summary.\n\n" +
+    "Summarize this grounded North American power grid digest strictly in the required JSON schema using neutral operational and regulatory prose (zero financial/trading jargon or ticker symbols). Explicitly address Ontario Nuclear-vs-Gas share, active nuclear refurbishment outages (Pickering Units 5-8 & Bruce Unit 5 MCR), and upstream gas/corridor dependencies from future_projects_summary.\n\n" +
     JSON.stringify(digest);
 
   const baseInput = {

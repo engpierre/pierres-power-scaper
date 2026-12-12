@@ -200,6 +200,8 @@ const mapFutureProjectFeature = (r) => {
       name: r.name,
       category: r.category,
       stage: r.stage,
+      statutory_status: r.statutory_status || "",
+      regulator_name: r.regulator_name || "",
       mw_delta: r.mw_delta,
       capacity_note: r.capacity_note,
       target_year: r.target_year,
@@ -337,7 +339,7 @@ async function loadSeededInfrastructureCounts(db) {
     db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS upd FROM substations").first(),
     db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS upd FROM datacenters").first(),
     db.prepare("SELECT source, COUNT(*) AS cnt, MAX(updated_at) AS upd FROM gas_infrastructure GROUP BY source").all(),
-    db.prepare("SELECT id, name, category, stage, mw_delta, corridor, tickers FROM future_projects ORDER BY ABS(COALESCE(mw_delta, 0)) DESC LIMIT 8").all(),
+    db.prepare("SELECT id, name, category, stage, statutory_status, regulator_name, mw_delta, corridor FROM future_projects ORDER BY ABS(COALESCE(mw_delta, 0)) DESC LIMIT 8").all(),
   ]);
 
   let gasTotalCount = 0;
@@ -373,9 +375,10 @@ async function loadSeededInfrastructureCounts(db) {
       name: r.name,
       category: r.category,
       stage: r.stage,
+      statutory_status: r.statutory_status || "",
+      regulator_name: r.regulator_name || "",
       mw_delta: r.mw_delta,
       corridor: r.corridor,
-      tickers: r.tickers,
     })),
     fuel_breakdown: fuelBreakdown,
     layers_updated_at: layersUpdatedAt,
@@ -490,6 +493,10 @@ export async function runIngest(env, { trigger = "scheduled" } = {}) {
       enbridge_corridors_count: infra.enbridge_corridors_count,
       fuel_breakdown: infra.fuel_breakdown,
     },
+    nuclear_refurbishment_context: [
+      "Pickering NGS Units 5-8 (~2,064 MW) offline since September 2026; PROL renewal & refurbishment hearings concluded October 2026 with CNSC Commission Record of Decision pending.",
+      "Bruce Unit 5 Major Component Replacement (MCR) refurbishment outage initiated November 2026 alongside ongoing MCR program.",
+    ],
     future_projects_summary: infra.future_projects_summary,
   };
 
@@ -676,7 +683,7 @@ export default {
             "SELECT id, name, system, asset_kind, operator, owners, tickers, commodity, capacity, length_km, region, status, stroke, stroke_width, description, geometry_json, properties_json, source, updated_at FROM gas_infrastructure"
           ).all(),
           env.DB.prepare(
-            "SELECT id, name, category, stage, mw_delta, capacity_note, target_year, corridor, region, lat, lon, geometry_json, proponent, owners, tickers, source_url, milestone_notes, updated_at FROM future_projects"
+            "SELECT id, name, category, stage, statutory_status, regulator_name, mw_delta, capacity_note, target_year, corridor, region, lat, lon, geometry_json, proponent, owners, tickers, source_url, milestone_notes, updated_at FROM future_projects"
           ).all(),
         ]);
 

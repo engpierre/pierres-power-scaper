@@ -110,6 +110,15 @@
   - Verified all `5` LineStrings in `tc_mainline.geojson` stay overland; re-generated `seed.sql` (`41` queries, max `43,973 B`) and applied to both local and remote D1 (`12,812` rows written, `1.76 MB`).
   - Verified remote D1 + live `https://pierrepowerscraper.ca`: `/api/topology` (`200`, `1,837` plants, `10` downstream-linked gas records), `/api/market-signals` (`200`, `ai_invoked: false`, `43` tickers), `/api/snapshot` (`410 endpoint_retired`), and Playwright PIN unlock + preset switches (`0` `pageerror`s, `0` post-unlock `console.error`s).
 
+### Micro-Patch — December 2026 CNSC Statutory Pipeline & Regulator-Safe Neutral Brief (2026-12-11)
+- **Statutory `future_projects` Migration & Seed (`migrations/0005_statutory_future_projects.sql`, `scripts/fetch_future_projects.py`):**
+  - Applied additive D1 migration `0005` locally & remotely adding `statutory_status` and `regulator_name` columns to `future_projects`.
+  - Standardized all `20` projects onto statutory stage codes (`planning`, `impact_statement`, `application_review`, `hearing_complete_decision_pending`, `licensed_construction`, `paused`) with verified December 2026 CNSC/IAAC/CER/OEB/IESO wording (zero premature `"Approved"` labels on pending Commission/Board decisions) and seeded local + remote `power-scraper-db`.
+- **Neutral Infrastructure-Governance Brief & Topology Sync (`src/brief.js`, `src/index.js`, `src/signals.js` -> Worker Version `06978dad-3f34-4280-9677-09db518abc67`):**
+  - Updated `SYSTEM_PROMPT` and added `FORBIDDEN_FINANCE_RE` in `validateBriefPayload()` to reject financial/trading jargon and ticker symbols while grounding briefs on Nuclear-vs-Gas share, `nuclear_refurbishment_context` (Pickering Units 5–8 shut down Sept 2026; Bruce Unit 5 MCR initiated Nov 2026), and upstream gas/corridor links (`tickers` stripped from AI digest `future_projects_summary`).
+  - Exposed `statutory_status` + `regulator_name` on `GET /api/topology` and updated `ACTIVE_PIPELINE_STAGES` in `src/signals.js` for `licensed_construction`.
+  - Verified: `test_statutory_brief.mjs` + `test_signals_unit.mjs` pass, remote D1 shows all `6` CNSC statutory statuses cleanly, and live `https://pierrepowerscraper.ca` passes `/api/topology` (`200`, `361.0 ms`), `/api/live` (`200`, `187.2 ms`), `/api/market-signals` (`200`, `205.1 ms`), `/api/snapshot` (`410`), and Playwright UI (`0` `pageerror`s, `0` post-unlock `console.error`s). *(Note: live `POST /api/admin/refresh` trigger unexercised locally because `ADMIN_REFRESH_TOKEN` resides only in Cloudflare Secrets.)*
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis

@@ -70,7 +70,7 @@ const CORRIDOR_REGION_MAP = {
 
 const IGNORE_TOKENS = new Set(["", "N/A", "NA", "NONE", "NULL", "PRIVATE", "TBD", "GOV", "MUNICIPAL"]);
 
-const ACTIVE_PIPELINE_STAGES = new Set(["approved", "licensed", "under_construction"]);
+const ACTIVE_PIPELINE_STAGES = new Set(["approved", "licensed", "licensed_construction", "under_construction"]);
 
 function round1(value) {
   return Math.round(Number(value || 0) * 10) / 10;

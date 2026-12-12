@@ -25,6 +25,7 @@ MIGRATIONS = [
     WORKER_DIR / "migrations" / "0002_swarm_scores.sql",
     WORKER_DIR / "migrations" / "0003_normalized_assets_and_gas.sql",
     WORKER_DIR / "migrations" / "0004_future_projects_and_fuel_mix.sql",
+    WORKER_DIR / "migrations" / "0005_statutory_future_projects.sql",
 ]
 
 ALLOWED_CATEGORIES = {
@@ -36,11 +37,11 @@ ALLOWED_CATEGORIES = {
 }
 
 ALLOWED_STAGES = {
-    "proposed",
-    "impact_assessment",
-    "licensed",
-    "approved",
-    "under_construction",
+    "planning",
+    "impact_statement",
+    "application_review",
+    "hearing_complete_decision_pending",
+    "licensed_construction",
     "paused",
 }
 
@@ -48,27 +49,31 @@ CURATED_PROJECTS: list[dict] = [
     # 1. CNSC Nuclear & Fuel Cycle
     {
         "id": "cnsc_darlington_smr_1_4",
-        "name": "Darlington New Nuclear Project (4x GE-Hitachi BWRX-300 SMRs)",
+        "name": "Darlington New Nuclear Project (1x BWRX-300 Under Construction + Up to 3 Planned)",
         "category": "nuclear",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "Holds LTPS & LTC (PRCL 32.00/2035) · Hold Point 1 Lifted · LTO Application Under Technical Review",
+        "regulator_name": "CNSC",
         "mw_delta": 1200.0,
-        "capacity_note": "+1,200 MW total (4 x 300 MW BWRX-300 units)",
+        "capacity_note": "1 x 300 MW BWRX-300 under construction; up to 3 additional planned (+1,200 MW total)",
         "target_year": 2029,
         "corridor": "ON-MI",
         "region": "ON",
         "coordinates": [-78.7197, 43.8728],
         "geometry_type": "Point",
-        "proponent": "Ontario Power Generation / GE Vernova Hitachi",
+        "proponent": "Ontario Power Generation Inc.",
         "owners": "Ontario Power Generation Inc. (Crown); GE Vernova Hitachi (OEM)",
         "tickers": "GEV",
         "source_url": "https://www.cnsc-ccsn.gc.ca/eng/reactors/power-plants/nuclear-facilities/darlington-new-nuclear-project/",
-        "milestone_notes": "CNSC Licence to Construct reviewed for Unit 1; early site prep & civil excavation underway.",
+        "milestone_notes": "Holds LTPS and LTC (PRCL 32.00/2035) with Hold Point 1 lifted; LTO application under CNSC technical review alongside OPG's November 2026 cost and schedule reassessment.",
     },
     {
         "id": "cnsc_bruce_c_expansion",
-        "name": "Bruce C New Nuclear Project (Up to 4,800 MW)",
+        "name": "Bruce C Nuclear Project (Kincardine — Up to 4,800 MW)",
         "category": "nuclear",
-        "stage": "impact_assessment",
+        "stage": "impact_statement",
+        "statutory_status": "Integrated Impact Assessment — Impact Statement & LTPS Application Submitted (Nov 27, 2026)",
+        "regulator_name": "IAAC / CNSC",
         "mw_delta": 4800.0,
         "capacity_note": "Up to +4,800 MW baseload nuclear",
         "target_year": 2036,
@@ -80,13 +85,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "TC Energy (~48.4%), OMERS (~48.4%), Unions (~3.2%)",
         "tickers": "TRP.TO,TRP",
         "source_url": "https://iaac-aeic.gc.ca/050/evaluations/proj/88771",
-        "milestone_notes": "Federal Impact Assessment underway alongside IESO transmission integration planning.",
+        "milestone_notes": "Integrated Impact Assessment Impact Statement and Licence to Prepare Site (LTPS) application submitted November 27, 2026.",
     },
     {
         "id": "cnsc_wesleyville_nuclear",
-        "name": "Wesleyville New Nuclear Generation Site (Up to 10,000 MW)",
+        "name": "New Nuclear at Wesleyville (OPG, Port Hope — Up to 10,000 MW)",
         "category": "nuclear",
-        "stage": "proposed",
+        "stage": "impact_statement",
+        "statutory_status": "Integrated Impact Assessment — Impact Statement Phase (Guidelines Issued July 2026)",
+        "regulator_name": "IAAC / CNSC",
         "mw_delta": 10000.0,
         "capacity_note": "Up to +10,000 MW greenfield Lake Ontario site",
         "target_year": 2038,
@@ -94,37 +101,41 @@ CURATED_PROJECTS: list[dict] = [
         "region": "ON",
         "coordinates": [-78.4045, 43.9242],
         "geometry_type": "Point",
-        "proponent": "Ontario Power Generation / Port Hope",
+        "proponent": "Ontario Power Generation Inc.",
         "owners": "Ontario Power Generation Inc. (Crown)",
         "tickers": "",
         "source_url": "https://www.opg.com/projects-services/projects/nuclear/wesleyville/",
-        "milestone_notes": "OPG-owned zoned lakeshore site undergoing early community & municipal feasibility discussions.",
+        "milestone_notes": "Integrated Impact Assessment in Impact Statement phase following Tailored Impact Statement Guidelines issued July 2026.",
     },
     {
         "id": "cnsc_pickering_b_refurb",
-        "name": "Pickering B Refurbishment Program (Units 5-8)",
+        "name": "Pickering NGS Units 5-8 Refurbishment (~2,064 MW)",
         "category": "nuclear",
-        "stage": "approved",
-        "mw_delta": 2100.0,
-        "capacity_note": "+2,100 MW restored zero-emissions baseload for +30 years",
+        "stage": "hearing_complete_decision_pending",
+        "statutory_status": "PROL Renewal & Refurbishment Hearings Concluded (Oct 2026) · Commission Record of Decision Pending",
+        "regulator_name": "CNSC",
+        "mw_delta": 2064.0,
+        "capacity_note": "~2,064 MW refurbishment (Units 5-8 shut down Sept 2026)",
         "target_year": 2035,
         "corridor": "ON-MI",
         "region": "ON",
         "coordinates": [-79.0649, 43.8108],
         "geometry_type": "Point",
-        "proponent": "Ontario Power Generation",
+        "proponent": "Ontario Power Generation Inc.",
         "owners": "Ontario Power Generation Inc. (Crown)",
         "tickers": "",
-        "source_url": "https://www.opg.com/projects-services/projects/nuclear/pickering-refurbishment/",
-        "milestone_notes": "Province-backed refurbishment initiation for Units 5-8; Pickering A (Units 1-4) permanently retired.",
+        "source_url": "https://www.cnsc-ccsn.gc.ca/eng/reactors/power-plants/nuclear-facilities/pickering-nuclear-generating-station/",
+        "milestone_notes": "Units 5-8 shut down September 2026; PROL renewal and refurbishment hearings concluded October 2026 with CNSC Commission Record of Decision pending.",
     },
     {
         "id": "cnsc_chalk_river_mmr",
-        "name": "Chalk River Micro Modular Reactor (MMR) Demonstration",
+        "name": "Global First Power MMR (Chalk River — Up to 45 MWth)",
         "category": "nuclear",
         "stage": "paused",
+        "statutory_status": "Regulatory & EA Review Paused",
+        "regulator_name": "CNSC",
         "mw_delta": 5.0,
-        "capacity_note": "5 MWe / 15 MWth demonstrator (paused following GFP restructuring)",
+        "capacity_note": "Up to 45 MWth / 5 MWe demonstrator (review paused)",
         "target_year": 2030,
         "corridor": "ON-QC",
         "region": "ON",
@@ -134,13 +145,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Atomic Energy of Canada Ltd. (site) / USNC-GFP (restructured)",
         "tickers": "",
         "source_url": "https://www.cnsc-ccsn.gc.ca/eng/reactors/research-reactors/other-reactor-facilities/global-first-power/",
-        "milestone_notes": "Licence to Prepare Site review paused following vendor bankruptcy/restructuring.",
+        "milestone_notes": "Regulatory licensing and environmental assessment review remains paused.",
     },
     {
         "id": "cnsc_cameco_port_hope",
-        "name": "Cameco Port Hope Conversion Facility & UF6 Relicensing",
+        "name": "Cameco Port Hope Conversion Facility (Class IB Fuel Cycle)",
         "category": "nuclear",
-        "stage": "licensed",
+        "stage": "hearing_complete_decision_pending",
+        "statutory_status": "20-Year Licence Renewal Hearing Concluded (Nov 3-5, 2026) · Commission Record of Decision Pending",
+        "regulator_name": "CNSC",
         "mw_delta": 0.0,
         "capacity_note": "Primary Western UF6 & UO2 CANDU/SMR nuclear fuel conversion hub",
         "target_year": 2027,
@@ -152,14 +165,16 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Cameco Corporation (100%)",
         "tickers": "CCO.TO,CCJ",
         "source_url": "https://www.cnsc-ccsn.gc.ca/eng/uranium/processing-facilities/port-hope/",
-        "milestone_notes": "CNSC operating licence & Vision in Motion remediation supporting North American SMR/CANDU fuel supply.",
+        "milestone_notes": "20-year Class IB licence renewal hearing concluded November 3-5, 2026; CNSC Commission Record of Decision pending.",
     },
     # 2. CER & OEB Gas Expansions
     {
         "id": "cer_tc_mainline_eastern_triangle",
         "name": "TC Canadian Mainline Eastern Triangle Compression & Capacity Enhancement",
         "category": "gas_pipeline",
-        "stage": "approved",
+        "stage": "licensed_construction",
+        "statutory_status": "CER Section 214 Facility Order Active — Eastern Triangle Compression & Capacity",
+        "regulator_name": "CER",
         "mw_delta": 0.0,
         "capacity_note": "+200-350 TJ/d Eastern Ontario & GTA gas peaking deliverability",
         "target_year": 2027,
@@ -171,13 +186,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "TC Energy Corporation (100%)",
         "tickers": "TRP.TO,TRP",
         "source_url": "https://www.cer-rec.gc.ca/en/applications-hearings/view-applications-projects/",
-        "milestone_notes": "CER-regulated compressor & station upgrades reinforcing Napanee/Lennox/GTA gas supply ahead of nuclear refurbs.",
+        "milestone_notes": "CER-regulated compressor and station upgrades reinforcing Napanee and Lennox gas supply during nuclear refurbishments.",
     },
     {
         "id": "cer_tc_mainline_gta_maple_parkway",
         "name": "TC Canadian Mainline GTA Maple-Parkway Looping & Metering Upgrade",
         "category": "gas_pipeline",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "CER Authorized Pipeline Looping & Custody-Metering Works In Execution",
+        "regulator_name": "CER",
         "mw_delta": 0.0,
         "capacity_note": "Upstream custody-transfer reliability for GTA/York/Halton gas turbines",
         "target_year": 2027,
@@ -195,7 +212,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "oeb_enbridge_dawn_parkway",
         "name": "Enbridge Dawn-to-Parkway System Expansion & Compressor Reinforcement",
         "category": "gas_pipeline",
-        "stage": "approved",
+        "stage": "application_review",
+        "statutory_status": "OEB Leave-to-Construct Proceeding Active — Dawn-to-Parkway Reinforcement",
+        "regulator_name": "OEB",
         "mw_delta": 0.0,
         "capacity_note": "+380-500 TJ/d incremental Dawn -> GTA transport capability",
         "target_year": 2027,
@@ -213,7 +232,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "oeb_enbridge_dawn_hub_storage",
         "name": "Enbridge Dawn Hub Storage & Compression Deliverability Expansion",
         "category": "gas_pipeline",
-        "stage": "proposed",
+        "stage": "planning",
+        "statutory_status": "Pre-Filing Reliability Planning — Dawn Hub Storage & Compression",
+        "regulator_name": "OEB",
         "mw_delta": 0.0,
         "capacity_note": "+20 Bcf peaking withdrawal deliverability at Dawn Hub",
         "target_year": 2028,
@@ -225,14 +246,16 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Enbridge Inc. (100%)",
         "tickers": "ENB.TO,ENB",
         "source_url": "https://www.enbridgegas.com/storage-transportation",
-        "milestone_notes": "Supports winter multi-day nuclear outage & gas peaker swing demand.",
+        "milestone_notes": "Supports winter multi-day nuclear outage and gas peaker swing demand.",
     },
     # 3. IESO LT1/LT2 & Major Transmission
     {
         "id": "ieso_lt1_oneida_bess",
         "name": "Oneida Energy Storage Project (250 MW / 1,000 MWh BESS)",
         "category": "generation_storage",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "IESO LT1 Contracted & OEB Section 92 Leave-to-Construct Active",
+        "regulator_name": "IESO / OEB",
         "mw_delta": 250.0,
         "capacity_note": "+250 MW / 1,000 MWh grid-scale battery storage (IESO LT1)",
         "target_year": 2026,
@@ -244,13 +267,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Northland Power Inc. (72%), NRStor, Six Nations Development Corp.",
         "tickers": "NPI.TO",
         "source_url": "https://www.ieso.ca/en/Sector-Participants/Resource-Acquisition-and-Contracts/Long-Term-RFP",
-        "milestone_notes": "Canada's largest battery storage project connecting into Hydro One Jarvis 230 kV.",
+        "milestone_notes": "Grid-scale battery storage project connecting into Hydro One Jarvis 230 kV.",
     },
     {
         "id": "ieso_lt1_cpx_upgrades",
         "name": "Capital Power Goreway & York Energy LT1 Peaking & Efficiency Upgrades",
         "category": "generation_storage",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "IESO Expedited / LT1 Contracted Peaking Upgrades In Execution",
+        "regulator_name": "IESO",
         "mw_delta": 127.0,
         "capacity_note": "+127 MW dispatchable capacity expansion (Goreway + York LT1)",
         "target_year": 2026,
@@ -268,7 +293,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "ieso_lt2_dispatchable_portfolio",
         "name": "IESO LT2 Dispatchable Generation & Long-Duration Storage Window (2,000+ MW Target)",
         "category": "generation_storage",
-        "stage": "proposed",
+        "stage": "planning",
+        "statutory_status": "IESO LT2 Dispatchable & Long-Duration Procurement RFP Window",
+        "regulator_name": "IESO",
         "mw_delta": 2000.0,
         "capacity_note": "+2,000 MW dispatchable & non-emitting energy/capacity procurement",
         "target_year": 2030,
@@ -276,8 +303,8 @@ CURATED_PROJECTS: list[dict] = [
         "region": "ON",
         "coordinates": [-79.3832, 43.6532],
         "geometry_type": "Point",
-        "proponent": "IESO / Merchant IPPs (Capital Power, TransAlta, Northland)",
-        "owners": "Contracted IPP Portfolio (CPX.TO / TA.TO / NPI.TO)",
+        "proponent": "IESO / Contracted Generators",
+        "owners": "Contracted Generator Portfolio",
         "tickers": "CPX.TO,TA.TO,NPI.TO",
         "source_url": "https://www.ieso.ca/en/Sector-Participants/Resource-Acquisition-and-Contracts/Long-Term-2-RFP",
         "milestone_notes": "Covers new dispatchable peaking, hydro uprates, and long-duration storage.",
@@ -286,7 +313,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "tx_hydro_one_waasigan",
         "name": "Hydro One Waasigan Transmission Line (230 kV Lakehead - Mackenzie - Dryden)",
         "category": "transmission",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "OEB Section 92 Leave-to-Construct Granted · 230 kV Construction Active",
+        "regulator_name": "OEB",
         "mw_delta": 350.0,
         "capacity_note": "+350 MW transfer capability into Northwestern Ontario mining/grid",
         "target_year": 2027,
@@ -298,13 +327,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Hydro One Ltd. / Gwayakocchigewin LP",
         "tickers": "H.TO",
         "source_url": "https://www.hydroone.com/about/corporate-information/major-projects/waasigan",
-        "milestone_notes": "OEB Section 92 approved; double-circuit 230 kV line under active construction.",
+        "milestone_notes": "OEB Section 92 Leave-to-Construct granted; double-circuit 230 kV line under active construction.",
     },
     {
         "id": "tx_hydro_one_sw_ontario",
         "name": "Hydro One Chatham-Lakeshore & St. Clair 230/500 kV Southwest Reinforcement",
         "category": "transmission",
-        "stage": "under_construction",
+        "stage": "licensed_construction",
+        "statutory_status": "OEB Section 92 Order Active · Chatham-Lakeshore / St. Clair Build",
+        "regulator_name": "OEB",
         "mw_delta": 400.0,
         "capacity_note": "+400 MW bulk supply for Windsor-Essex EV/industrial/greenhouse growth",
         "target_year": 2028,
@@ -316,13 +347,15 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Hydro One Ltd. (100%)",
         "tickers": "H.TO",
         "source_url": "https://www.hydroone.com/about/corporate-information/major-projects/chatham-to-lakeshore",
-        "milestone_notes": "Pairs Chatham-Lakeshore 230 kV with St. Clair & Longwood-Lakeshore 500 kV corridor builds.",
+        "milestone_notes": "Pairs Chatham-Lakeshore 230 kV with St. Clair and Longwood-Lakeshore 500 kV corridor builds.",
     },
     {
         "id": "tx_hydro_one_eastern_gta_500kv",
         "name": "Hydro One Bowmanville-GTA & Eastern Ontario 500 kV Bulk Reinforcement",
         "category": "transmission",
-        "stage": "approved",
+        "stage": "application_review",
+        "statutory_status": "OEB / IESO Priority Bulk Transmission Planning & Regulatory Review",
+        "regulator_name": "OEB / IESO",
         "mw_delta": 1500.0,
         "capacity_note": "Unlock +1,500 MW Eastern -> GTA nuclear/SMR & QC import transfer",
         "target_year": 2030,
@@ -334,22 +367,24 @@ CURATED_PROJECTS: list[dict] = [
         "owners": "Hydro One Ltd. (100%)",
         "tickers": "H.TO",
         "source_url": "https://www.hydroone.com/about/corporate-information/major-projects",
-        "milestone_notes": "Priority IESO bulk transmission build relieving Pickering/Darlington -> GTA corridors.",
+        "milestone_notes": "Priority IESO bulk transmission build relieving Eastern Ontario -> GTA transfer corridors.",
     },
     # 4. Hyperscale Datacenter Demand Shocks (>= 100 MW)
     {
         "id": "dc_load_gta_west_ai",
         "name": "GTA West / Brampton-Mississauga Hyperscale AI Cluster Queue",
         "category": "datacenter_load",
-        "stage": "proposed",
+        "stage": "planning",
+        "statutory_status": "IESO System Impact Assessment & Connection Queue Planning",
+        "regulator_name": "IESO / Hydro One",
         "mw_delta": -320.0,
-        "capacity_note": "-320 MW net AI/cloud load shock queued in GTA West",
+        "capacity_note": "-320 MW net AI/cloud load addition queued in GTA West",
         "target_year": 2028,
         "corridor": "ON-MI",
         "region": "ON",
         "coordinates": [-79.6850, 43.6850],
         "geometry_type": "Point",
-        "proponent": "Hyperscale Cloud & Colo Developers (Equinix / Digital Realty / Microsoft)",
+        "proponent": "Hyperscale Cloud & Colo Developers",
         "owners": "Microsoft Corp. / Equinix / Digital Realty",
         "tickers": "MSFT,EQIX,DLR,H.TO",
         "source_url": "https://www.ieso.ca/en/Sector-Participants/Planning-and-Forecasting/Annual-Planning-Outlook",
@@ -359,7 +394,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "dc_load_ottawa_kanata_ai",
         "name": "Ottawa / Kanata North Sovereign Cloud & AI Campus Expansion",
         "category": "datacenter_load",
-        "stage": "approved",
+        "stage": "application_review",
+        "statutory_status": "IESO Customer Connection Assessment Under Review (Hawthorne 230/500 kV)",
+        "regulator_name": "IESO / Hydro Ottawa",
         "mw_delta": -150.0,
         "capacity_note": "-150 MW high-density AI/cloud load near Hawthorne 230/500 kV",
         "target_year": 2027,
@@ -367,7 +404,7 @@ CURATED_PROJECTS: list[dict] = [
         "region": "ON",
         "coordinates": [-75.9100, 45.3450],
         "geometry_type": "Point",
-        "proponent": "Cloud & Sovereign Compute Consortium (AWS / Microsoft / Hydro Ottawa)",
+        "proponent": "Cloud & Sovereign Compute Consortium",
         "owners": "Amazon.com Inc. / Microsoft Corp.",
         "tickers": "AMZN,MSFT,H.TO",
         "source_url": "https://www.ieso.ca/en/Powering-Tomorrow/Planning/Eastern-Ontario",
@@ -377,7 +414,9 @@ CURATED_PROJECTS: list[dict] = [
         "id": "dc_load_montreal_south_shore",
         "name": "Montreal / Beauharnois-Varennes Hyperscale AI Load Block",
         "category": "datacenter_load",
-        "stage": "impact_assessment",
+        "stage": "impact_statement",
+        "statutory_status": "Hydro-Québec 120 kV+ Industrial Allocation & Environmental Assessment Review",
+        "regulator_name": "Hydro-Québec / MELCCFP",
         "mw_delta": -450.0,
         "capacity_note": "-450 MW queued Hydro-Québec 120 kV+ AI/cloud load allocations",
         "target_year": 2028,
@@ -393,9 +432,11 @@ CURATED_PROJECTS: list[dict] = [
     },
     {
         "id": "dc_load_niagara_sw_industrial",
-        "name": "SW Ontario / Niagara-Nanticoke Compute & Battery-Industrial Load Shock",
+        "name": "SW Ontario / Niagara-Nanticoke Compute & Battery-Industrial Load Addition",
         "category": "datacenter_load",
-        "stage": "proposed",
+        "stage": "planning",
+        "statutory_status": "Hydro One Transmission Interconnection Queue (Former Nanticoke Corridor)",
+        "regulator_name": "IESO / Hydro One",
         "mw_delta": -500.0,
         "capacity_note": "-500 MW queued hyperscale/industrial transmission load",
         "target_year": 2029,
@@ -447,6 +488,8 @@ def validate_and_normalize_projects(now_iso: str) -> list[dict]:
                 "name": p["name"],
                 "category": cat,
                 "stage": stage,
+                "statutory_status": p["statutory_status"].strip(),
+                "regulator_name": p["regulator_name"].strip(),
                 "mw_delta": round(float(p["mw_delta"]), 1),
                 "capacity_note": p["capacity_note"],
                 "target_year": int(p["target_year"]),
@@ -464,6 +507,12 @@ def validate_and_normalize_projects(now_iso: str) -> list[dict]:
             }
         )
 
+    for r in normalized:
+        assert r["statutory_status"], f"Missing statutory_status: {r['id']}"
+        assert r["regulator_name"], f"Missing regulator_name: {r['id']}"
+        if r["stage"] in ("hearing_complete_decision_pending", "impact_statement"):
+            assert "approved" not in r["statutory_status"].lower(), f"Premature Approved label: {r['id']}"
+
     all_tickers = ",".join(r["tickers"] for r in normalized)
     for req_ticker in ("TRP.TO", "ENB.TO", "H.TO", "CCO.TO", "GEV", "CPX.TO"):
         assert req_ticker in all_tickers, f"Missing required ticker: {req_ticker}"
@@ -473,9 +522,10 @@ def validate_and_normalize_projects(now_iso: str) -> list[dict]:
 
 def build_sql(projects: list[dict]) -> str:
     cols = [
-        "id", "name", "category", "stage", "mw_delta", "capacity_note", "target_year",
-        "corridor", "region", "lat", "lon", "geometry_json", "proponent", "owners",
-        "tickers", "source_url", "milestone_notes", "updated_at",
+        "id", "name", "category", "stage", "statutory_status", "regulator_name",
+        "mw_delta", "capacity_note", "target_year", "corridor", "region", "lat",
+        "lon", "geometry_json", "proponent", "owners", "tickers", "source_url",
+        "milestone_notes", "updated_at",
     ]
     stmts = ["DELETE FROM future_projects;"]
     prefix = f"INSERT OR REPLACE INTO future_projects ({', '.join(cols)}) VALUES "
@@ -485,6 +535,7 @@ def build_sql(projects: list[dict]) -> str:
     for r in projects:
         tup = (
             f"({sql_str(r['id'])},{sql_str(r['name'])},{sql_str(r['category'])},{sql_str(r['stage'])},"
+            f"{sql_str(r['statutory_status'])},{sql_str(r['regulator_name'])},"
             f"{r['mw_delta']},{sql_str(r['capacity_note'])},{r['target_year']},{sql_str(r['corridor'])},"
             f"{sql_str(r['region'])},{r['lat']},{r['lon']},{sql_str(r['geometry_json'])},"
             f"{sql_str(r['proponent'])},{sql_str(r['owners'])},{sql_str(r['tickers'])},"
@@ -531,6 +582,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Validate and seed curated future_projects into D1.")
     parser.add_argument("--apply-local", action="store_true", help="Apply to local D1 via wrangler")
     parser.add_argument("--apply-remote", action="store_true", help="Apply to remote D1 via wrangler")
+    parser.add_argument("--output-sql", type=Path, default=None, help="Write generated SQL to file path")
     args = parser.parse_args()
 
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -538,6 +590,11 @@ def main() -> None:
     sql_text = build_sql(projects)
     counts = self_verify_sqlite(sql_text)
     print(f"Validated {len(projects)} future_projects across categories={counts}")
+
+    if args.output_sql:
+        args.output_sql.parent.mkdir(parents=True, exist_ok=True)
+        args.output_sql.write_text(sql_text, encoding="utf-8")
+        print(f"Wrote SQL -> {args.output_sql}")
 
     if args.apply_local or args.apply_remote:
         with tempfile.TemporaryDirectory() as td:
