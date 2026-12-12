@@ -196,6 +196,7 @@ TEAM_HUD_CSS = """
       right: 12px;
       width: 344px;
       max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 156px);
       z-index: 8400;
       background: rgba(15, 23, 42, 0.94);
       border: 1px solid rgba(148, 163, 184, 0.38);
@@ -204,7 +205,19 @@ TEAM_HUD_CSS = """
       backdrop-filter: blur(16px);
       color: #f8fafc;
       font-size: 12px;
-      overflow: hidden;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    body, .leaflet-container {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+    }
+    #filter-drawer {
+      max-height: calc(100vh - 96px);
+    }
+    .leaflet-popup-content {
+      max-height: min(320px, 44vh);
+      overflow-y: auto;
+      padding-right: 4px;
     }
     .grid-brief-head {
       display: flex;
@@ -393,7 +406,7 @@ TEAM_HUD_CSS = """
       top: 66px;
       right: 368px;
       width: min(380px, calc(100vw - 388px));
-      max-height: calc(100vh - 148px);
+      max-height: calc(100vh - 156px);
       z-index: 8550;
       background: rgba(15, 23, 42, 0.96);
       border: 1px solid rgba(148, 163, 184, 0.42);
@@ -758,7 +771,7 @@ TOPBAR_HTML = """  <header id="team-topbar" class="team-topbar" aria-label="Quic
       <label for="hud-global-search" class="visually-hidden">Search active stations, future projects, gas gates, and licensees</label>
       <span class="global-search-icon" aria-hidden="true">🔍</span>
       <input type="search" id="hud-global-search" class="global-search-input" placeholder="Search station, project, gate..." autocomplete="off" aria-expanded="false" aria-controls="hud-global-search-results" />
-      <span class="global-search-kbd" aria-hidden="true">Ctrl+K</span>
+      <span id="global-search-kbd" class="global-search-kbd" aria-hidden="true">Ctrl+K</span>
       <div id="hud-global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div>
     </div>
   </header>
@@ -1981,6 +1994,13 @@ TEAM_JS_HELPERS = """
     }
 
     (function wireGlobalSearchControls() {
+      const kbdBadge = document.getElementById('global-search-kbd');
+      if (kbdBadge) {
+        const isApple =
+          /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '') ||
+          /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        kbdBadge.textContent = isApple ? '⌘K' : 'Ctrl+K';
+      }
       const input = document.getElementById('hud-global-search');
       const box = document.getElementById('hud-global-search-results');
       if (input) {
@@ -2108,6 +2128,27 @@ def main() -> None:
     html = html.replace(old_master, new_master, 1)
 
     # 8. Extend initMap() layers + zoom/moveend listener for Worker /api/gis/hv-lines
+    old_l_map = """      map = L.map('map', {
+        center: [49.5, -96.0],
+        zoom: 4.2,
+        minZoom: 3,
+        maxZoom: 18,
+        zoomControl: false
+      });"""
+    new_l_map = """      map = L.map('map', {
+        center: [49.5, -96.0],
+        zoom: 4.2,
+        minZoom: 3,
+        maxZoom: 18,
+        zoomControl: false,
+        wheelDebounceTime: 100,
+        wheelPxPerZoomLevel: 120,
+        zoomSnap: 0.5,
+        zoomDelta: 0.5
+      });"""
+    assert old_l_map in html, "old_l_map missing"
+    html = html.replace(old_l_map, new_l_map, 1)
+
     old_init_guard = "    function initMap() {\n      if (map) return;"
     new_init_guard = """    function initMap() {
       if (map) {
@@ -2612,6 +2653,14 @@ def main() -> None:
     end_script = "  </script>\n</body>"
     assert end_script in html, "end_script missing"
     html = html.replace(end_script, TEAM_JS_HELPERS + "\n  </script>\n</body>", 1)
+
+    # 18. Ensure every backdrop-filter CSS rule has a matching -webkit-backdrop-filter for Safari WebKit
+    html = re.sub(
+        r"(?m)^([ \t]*)backdrop-filter:\s*([^;\n]+);(?!\s*-webkit-backdrop-filter)",
+        r"\1-webkit-backdrop-filter: \2;\n\1backdrop-filter: \2;",
+        html,
+    )
+    assert "-webkit--webkit-" not in html, "Double webkit prefix generated!"
 
     OUT_HTML.parent.mkdir(parents=True, exist_ok=True)
     OUT_HTML.write_text(html, encoding="utf-8")

@@ -125,6 +125,9 @@
   - Added highlighted `Grid Role & Upstream Dependency` boxes on plant popups (`CANDU Units` count for nuclear, sanitized upstream fuel dependency notes), `Downstream Gas–Electric Links` boxes on TC Mainline/Enbridge popups, exact `statutory_status` + `regulator_name` + `Data As Of` cards/popups, `⏸` pause markers/icons, and floating `#gas-share-pill` surfacing live Ontario Gas share `%` under `Gas–Electric Links`.
 - **Headless Chromium Verification (`verify_step5_recheck.py`):**
   - Verified `0` forbidden DOM ticker/trading terms across presets/drawers/popups/body, `/api/gis/hv-lines` zoom-9 proxy streaming (`2` calls, `0` direct `services1.arcgis.com` calls, `0` `/api/snapshot` calls), clickable legend toggles, `1200x800` responsive non-overlap, all `6` searches (`Bruce nuclear`, `Bruce C`, `Wesleyville`, `Pickering nuclear/NGS`, `Port Hope`, `Parkway Gate`), `0` `pageerror`s, and `0` post-unlock `console.error`s.
+- **MacBook Viewport & Safari WebKit Safeguards (`build_public_html.py`, Worker Version `6373b767-c093-498e-a8d5-35332fba92b6`):**
+  - Auto-detected shortcut badge (`⌘K` on Apple UA/platform, `Ctrl+K` on Windows/Linux), paired `-webkit-backdrop-filter` across CSS backdrop rules, enforced native system font stack, constrained drawer/brief/popup heights (`max-height: calc(100vh - 156px)` / `min(320px, 44vh)`), and tuned Leaflet wheel/pinch-zoom (`wheelDebounceTime: 100`, `wheelPxPerZoomLevel: 120`, `zoomSnap: 0.5`).
+  - Dual Playwright verification (`verify_cross_browser.py`): both Chromium (Windows -> `Ctrl+K`) and WebKit (macOS Safari -> `⌘K`) passed at `1440x900` and `1280x800` with zero vertical overlap (`drawer_clears_dock`, `brief_clears_dock`, `overflowX: false`), `0` `pageerror`s, and `0` post-unlock `console.error`s.
 
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
