@@ -60,6 +60,7 @@
 - **Remote D1 Row Counts & Final Step 1/2 Sign-Off:**
   - Remote tables: `plants = 1837`, `transmission_lines = 190`, `substations = 43`, `datacenters = 30`, `gas_infrastructure = 30` (`14` Enbridge corridors + `16` TC Mainline segments/nodes), `grid_layers = 0`.
   - `GET https://pierrepowerscraper.ca/api/health` -> HTTP `200`; authenticated `GET https://pierrepowerscraper.ca/api/snapshot` -> HTTP `200` (`Pickering = 2064 MW / 4 units`); `pierre-power-scraper.pages.dev` -> unreachable (`getaddrinfo failed`); `POST /api/auth` -> HTTP `429` throttle enforced; headless Chromium PIN unlock rendered `1 837` / `344.8 GW` / `190` / `43` / `30` / `30` with `0` page errors.
+  - **Git Commit (Step 1 & Step 2):** `2a428eb` (`feat(worker): Step 1 & 2 domain cutover, auth rate limiting, multi-unit D1 normalization & TC Mainline`).
 
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
