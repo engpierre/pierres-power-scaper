@@ -129,6 +129,13 @@
   - Auto-detected shortcut badge (`⌘K` on Apple UA/platform, `Ctrl+K` on Windows/Linux), paired `-webkit-backdrop-filter` across CSS backdrop rules, enforced native system font stack, constrained drawer/brief/popup heights (`max-height: calc(100vh - 156px)` / `min(320px, 44vh)`), and tuned Leaflet wheel/pinch-zoom (`wheelDebounceTime: 100`, `wheelPxPerZoomLevel: 120`, `zoomSnap: 0.5`).
   - Dual Playwright verification (`verify_cross_browser.py`): both Chromium (Windows -> `Ctrl+K`) and WebKit (macOS Safari -> `⌘K`) passed at `1440x900` and `1280x800` with zero vertical overlap (`drawer_clears_dock`, `brief_clears_dock`, `overflowX: false`), `0` `pageerror`s, and `0` post-unlock `console.error`s.
 
+### Final Step 6A — Retina & QuickTime-Safe Synced English Video (2026-12-11)
+- **Audio-First 2x Retina Pipeline (`video_studio/team_walkthrough/render_walkthrough.py`):**
+  - Switched target to `https://pierrepowerscraper.ca`, removed watermark overlays and equity tickers, and added sequential Qwen3-TTS (`cuda:1`, `atempo=1.04`, 2-pass EBU R128 loudnorm, `48 kHz` stereo, `1.5s` lead/tail silence -> `92.36s`), native `--force-device-scale-factor=2` `2880x1620` CDP Retina capture (`206` frames, `<= ±0.02s` cue drift across `4` beats covering Live Grid/Fuel Mix, Bruce `6,550 MW · 8 CANDU Units` + Pickering refurbs, `Gas–Electric Links` TC Mainline/Dawn/Parkway -> Goreway, and `Future Projects` Bruce C / Darlington SMR / Cameco Port Hope), sequential MuseTalk lip-sync (`170x170` upper-right `10%` right / `11%` top, speech-gated matte crushed `<= 22` -> transparent), and QuickTime-safe captions (`y ~ 0.85`).
+- **Exports, Metadata & Visual Verification:**
+  - Exported `power_scraper_team_walkthrough.mp4` (`15.48 MB`, `92.37s`) and `power_scraper_team_walkthrough_no_avatar.mp4` (`15.37 MB`, `92.37s`); `ffprobe` verified `1920x1080`, `h264(avc1)`, `yuv420p/tv/bt709/bt709/bt709`, `aac 48000Hz 2ch`, and stripped container tags (`-map_metadata -1`).
+  - Inspected `4` QC frames confirming full-bleed Retina sharpness, zero gray padding, QuickTime scrubber clearance, visible `Bruce nuclear` (`6,550 MW · 8 CANDU Units`) + `Goreway` + `Bruce C` (`Nov 27, 2026`), and `GPU1_VRAM_AFTER=(0, 16050)`.
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis

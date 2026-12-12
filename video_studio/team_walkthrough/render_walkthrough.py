@@ -2,17 +2,24 @@
 """
 render_walkthrough.py
 =====================
-Self-contained 16:9 (1920x1080) email-ready team walkthrough pipeline for Pierre's Power Scraper.
+Audio-first, Retina 2x HiDPI 16:9 (1920x1080) live walkthrough pipeline for
+Pierre's Power Scraper (https://pierrepowerscraper.ca).
 
-Isolated inside:
-  C:\\Anti-Gravity-Core\\pierres_power_scraper\\video_studio\\team_walkthrough\\
+Strict isolation:
+  Runs inside C:\\Anti-Gravity-Core\\pierres_power_scraper\\video_studio\\team_walkthrough\\
+  and reuses existing shared local TTS / MuseTalk checkpoints read-only.
 
-Stages:
-  1. Playwright 2x High-DPI live captures from https://power-scraper-worker.engpierre.workers.dev
-  2. Sequential Qwen3-TTS (`cuda:1`) with Pierre's voice clone + 1.5s lead/tail silence + R128 mastering
-  3. Sequential MuseTalk v1.5 (`cuda:1`) lip-sync avatar strictly over active speech window (optional --no-avatar)
-  4. Single-pass FFmpeg 16:9 compositing (crossfades, upper-right 170x170 speech-gated avatar, lower-third subs)
-  5. QC verification frames (0.5s lead-in, 35s mid-speech, final 0.5s tail-out)
+Stages (sequential GPU VRAM hygiene on cuda:1):
+  1. Synthesize 4 conversational English beats with local Qwen3-TTS (`cuda:1`),
+     then tear down TTS so cuda:1 returns to 0 MiB.
+  2. Master audio (`atempo=1.04`, 2-pass EBU R128 loudnorm, 1.5s lead-in /
+     tail-out silence, 48 kHz AAC-ready WAV) and save beat/cue timeline.
+  3. Capture continuous live browser motion at 1440x810 Retina 2x (2880x1620
+     recording downsampled via Lanczos to 1920x1080) driven directly by audio timestamps.
+  4. Render MuseTalk v1.5 speech-gated avatar over active speech window (`cuda:1`),
+     then tear down cleanly so cuda:1 returns to 0 MiB.
+  5. Export QuickTime-safe BT.709 H.264 MP4s (both avatar and `--no-avatar`)
+     with QuickTime-safe subtitles (`y ~ 0.85`), 0 watermarks, and 0 tickers.
 """
 
 from __future__ import annotations
@@ -42,11 +49,13 @@ CAPTURES_DIR = WORK_DIR / "captures"
 TMP_DIR = WORK_DIR / "tmp"
 AUDIO_TMP_DIR = TMP_DIR / "audio"
 OVERLAYS_TMP_DIR = TMP_DIR / "overlays"
-SEGS_TMP_DIR = TMP_DIR / "segs"
+RAW_VIDEO_DIR = TMP_DIR / "raw_video"
 QC_DIR = WORK_DIR / "qc"
-FINAL_MP4 = WORK_DIR / "power_scraper_team_walkthrough.mp4"
 
-WORKER_URL = "https://power-scraper-worker.engpierre.workers.dev"
+FINAL_AVATAR_MP4 = WORK_DIR / "power_scraper_team_walkthrough.mp4"
+FINAL_NO_AVATAR_MP4 = WORK_DIR / "power_scraper_team_walkthrough_no_avatar.mp4"
+
+WORKER_URL = "https://pierrepowerscraper.ca"
 
 # Read-only reused local studio assets
 VOICE_STUDIO_DIR = Path(r"C:\Anti-Gravity-Core\pierre-training-video\voice_studio")
@@ -87,68 +96,55 @@ OUT_W = 1920
 OUT_H = 1080
 VP_W = 1440
 VP_H = 810
-SCALE_FROM_VP = OUT_W / VP_W
+REC_W = 1920
+REC_H = 1080
 FPS = 30
 LEAD_IN_SEC = 1.500
 GAP_SEC = 0.250
 TAIL_OUT_SEC = 1.500
-XFADE_SEC = 0.250
 
 SCENES: list[dict[str, str]] = [
     {
-        "id": "s1",
+        "id": "s1_why",
         "text": (
-            "Seeing where power generation, pipelines, and hyperscale datacenters collide "
-            "shouldn't take hours of digging. Power Scraper combines physical grid assets "
-            "with daily live telemetry and AI briefs in one view."
+            "If your team tracks Ontario power infrastructure, figuring out where generating stations, "
+            "upstream gas pipelines, and high-voltage corridors intersect usually takes hours of cross-checking. "
+            "Power Scraper brings physical assets, live IESO system demand, Nuclear versus Gas fuel mix share, "
+            "and daily operational briefs together in one synchronized workspace updated every weekday morning at six fifteen Eastern."
         ),
     },
     {
-        "id": "s2",
+        "id": "s2_nuclear",
         "text": (
-            "Enter the team PIN to load 1,876 power plants, 43 bulk substations, "
-            "30 hyperscale datacenters, and 14 Enbridge corridors directly from Cloudflare. "
-            "Toggle Dark, Satellite, or Street basemaps—and zoom past level eight "
-            "to stream live high-voltage transmission lines."
+            "Let's jump straight to Ontario's nuclear backbone using instant header search. "
+            "Clicking Bruce Nuclear flies us straight to Kincardine: six thousand five hundred fifty megawatts across "
+            "eight CANDU reactors—supplying roughly thirty percent of Ontario's electricity under licensee Bruce Power, "
+            "with TC Energy and OMERS corporate ownership. Unit three has returned after its CNSC hold point, units four and five "
+            "are in major component replacement refurbishment, while Pickering units five through eight are offline pending Commission decision."
         ),
     },
     {
-        "id": "s3",
+        "id": "s3_gas",
         "text": (
-            "Rather than a static atlas, the backend updates automatically at 6:15 Eastern every morning. "
-            "It pulls live Ontario demand and 14 cross-border intertie flows from IESO, "
-            "then synthesizes a grounded daily brief flagging grid stress across key corridors."
+            "Now click Gas-Electric Links to trace how dispatchable gas turbines depend on upstream pipeline capacity. "
+            "We surface Ontario's live gas generation share and glide smoothly along the TC Canadian Mainline corridor from "
+            "Dawn Storage Hub through Parkway and Maple Gate Stations into Enbridge GTA distribution. "
+            "Opening Goreway or Halton Hills reveals that exact upstream pipeline fuel chain right inside the station popup."
         ),
     },
     {
-        "id": "s4",
+        "id": "s4_pipeline",
         "text": (
-            "Click any facility to verify conditions on the ground. Every popup provides four direct links: "
-            "overhead Satellite imagery at zoom 17, perimeter Street View, "
-            "OpenStreetMap GIS tags, and the operator's Official Site."
-        ),
-    },
-    {
-        "id": "s5",
-        "text": (
-            "To test the workflow, trace a corridor you know—like Quebec-to-New York "
-            "or Ontario's nuclear-and-datacenter cluster. And this platform is built to expand: "
-            "I can plug in an AI model to assess any location on the map "
-            "and identify potential physical security or cybersecurity risks."
-        ),
-    },
-    {
-        "id": "s6",
-        "text": (
-            "Take five minutes to stress-test it and send back your notes—missing data layers, "
-            "UI friction, or which physical and cyber risk checks would be most useful to add next. "
-            "Your feedback shapes the next iteration."
+            "Finally, Future Projects maps the twenty twenty-seven to twenty thirty-two regulatory backlog. "
+            "We filter Nuclear and Gas, scroll the ranked pipeline, and fly to Bruce C—up to forty-eight hundred megawatts "
+            "with its Impact Statement and LTPS filed November twenty-seventh, twenty twenty-six—alongside Darlington's "
+            "BWRX-three-hundred SMR under PRCL thirty-two, Wesleyville, and Cameco Port Hope, each linked directly to its official CNSC record."
         ),
     },
 ]
 
 
-@dataclass(slots=True)
+@dataclass
 class SubtitleChunk:
     index: int
     scene_id: str
@@ -158,18 +154,42 @@ class SubtitleChunk:
 
 
 def resolve_tool(name: str) -> str:
+    candidate = WINGET_FFMPEG_BIN_DIR / f"{name}.exe"
+    if candidate.exists():
+        return str(candidate)
     found = shutil.which(name)
     if found:
         return found
-    cand = WINGET_FFMPEG_BIN_DIR / f"{name}.exe"
-    if cand.exists():
-        return str(cand)
-    raise FileNotFoundError(f"Missing required tool: {name}")
+    raise FileNotFoundError(f"Required executable '{name}' not found")
 
 
-def run_cmd(cmd: list[str], timeout: int = 240) -> subprocess.CompletedProcess[str]:
+def load_font(px: int) -> ImageFont.FreeTypeFont:
+    for fp in (FONT_BOLD, FALLBACK_FONT_BOLD):
+        if fp.exists():
+            return ImageFont.truetype(str(fp), px)
+    return ImageFont.load_default()
+
+
+def read_pin_from_env() -> str:
+    if not ENV_PATH.exists():
+        raise FileNotFoundError(f"Missing .env file: {ENV_PATH}")
+    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        raw = line.strip()
+        if not raw or raw.startswith("#") or "=" not in raw:
+            continue
+        k, v = raw.split("=", 1)
+        if k.strip() == "POWER_SCRAPER_PIN":
+            pin = v.strip().strip('"').strip("'")
+            if len(pin) == 6 and pin.isdigit():
+                return pin
+    raise ValueError("POWER_SCRAPER_PIN not found in .env")
+
+
+def run_cmd(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None, timeout: int = 300) -> subprocess.CompletedProcess[str]:
     proc = subprocess.run(
         cmd,
+        cwd=str(cwd) if cwd else None,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -178,45 +198,26 @@ def run_cmd(cmd: list[str], timeout: int = 240) -> subprocess.CompletedProcess[s
         check=False,
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"Command failed (rc={proc.returncode}): {' '.join(cmd[:6])}\n{proc.stderr[-1200:]}")
+        raise RuntimeError(
+            f"Command failed (rc={proc.returncode}): {' '.join(cmd[:6])}\n"
+            f"STDOUT:\n{proc.stdout[-1200:]}\nSTDERR:\n{proc.stderr[-1200:]}"
+        )
     return proc
 
 
-def probe_duration(media_path: Path) -> float:
+def probe_video_info(media_path: Path) -> dict:
     ffprobe = resolve_tool("ffprobe")
-    proc = run_cmd(
-        [
-            ffprobe,
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(media_path),
-        ],
-        timeout=30,
-    )
-    return float(proc.stdout.strip())
+    res = run_cmd([
+        ffprobe, "-v", "error",
+        "-show_entries", "format=duration,size:stream=codec_type,codec_name,codec_tag_string,pix_fmt,color_range,color_space,color_primaries,color_transfer,width,height,sample_rate,channels",
+        "-of", "json", str(media_path),
+    ])
+    return json.loads(res.stdout)
 
 
-def load_font(size: int) -> ImageFont.FreeTypeFont:
-    path = FONT_BOLD if FONT_BOLD.exists() else FALLBACK_FONT_BOLD
-    return ImageFont.truetype(str(path), size)
-
-
-def read_pin_from_env() -> str:
-    if ENV_PATH.exists():
-        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-            s = line.strip()
-            if s and not s.startswith("#") and "=" in s:
-                k, v = s.split("=", 1)
-                if k.strip() == "POWER_SCRAPER_PIN":
-                    return v.strip().strip('"').strip("'")
-    pin = os.environ.get("POWER_SCRAPER_PIN", "").strip()
-    if not pin:
-        raise RuntimeError("POWER_SCRAPER_PIN missing in .env and environment.")
-    return pin
+def probe_duration(media_path: Path) -> float:
+    info = probe_video_info(media_path)
+    return float(info["format"]["duration"])
 
 
 def query_gpu1_vram() -> tuple[int, int] | None:
@@ -271,352 +272,89 @@ def wait_gpu1_vram_zero(timeout_sec: float = 15.0) -> None:
 
 
 # ---------------------------------------------------------------------------
-# STAGE 1: 16:9 High-DPI Playwright Live Captures
+# STAGE 1: Sequential Qwen3-TTS (`cuda:1`) & EBU R128 48kHz Audio Mastering
 # ---------------------------------------------------------------------------
 
-def _downscale_1080p(raw_png: Path, out_png: Path) -> None:
-    with Image.open(raw_png) as im:
-        rgb = im.convert("RGB")
-        if rgb.size != (OUT_W, OUT_H):
-            rgb = rgb.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
-        rgb.save(out_png, format="PNG")
-
-
-def _draw_highlight_frame(png_path: Path, box_css: dict[str, float] | None, pad: int = 8) -> None:
-    if not box_css:
-        return
-    x0 = max(6, int(round(box_css["x"] * SCALE_FROM_VP)) - pad)
-    y0 = max(6, int(round(box_css["y"] * SCALE_FROM_VP)) - pad)
-    x1 = min(OUT_W - 6, int(round((box_css["x"] + box_css["width"]) * SCALE_FROM_VP)) + pad)
-    y1 = min(OUT_H - 6, int(round((box_css["y"] + box_css["height"]) * SCALE_FROM_VP)) + pad)
-    with Image.open(png_path) as im:
-        rgba = im.convert("RGBA")
-        overlay = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(overlay)
-        d.rounded_rectangle((x0 - 3, y0 - 3, x1 + 3, y1 + 3), radius=18, outline=(56, 189, 248, 95), width=8)
-        d.rounded_rectangle((x0, y0, x1, y1), radius=14, outline=(56, 189, 248, 245), width=4)
-        merged = Image.alpha_composite(rgba, overlay).convert("RGB")
-        merged.save(png_path, format="PNG")
-
-
-def _build_s1_pin_inset(base_s1_png: Path, pin_crop_png: Path, out_png: Path) -> None:
-    with Image.open(base_s1_png) as bg_im, Image.open(pin_crop_png) as pin_im:
-        canvas = bg_im.convert("RGBA")
-        pw, ph = pin_im.size
-        target_w = 340
-        target_h = int(round(ph * (target_w / max(1, pw))))
-        pin_resized = pin_im.convert("RGBA").resize((target_w, target_h), Image.Resampling.LANCZOS)
-
-        frame_pad = 12
-        badge_h = 36
-        box_w = target_w + frame_pad * 2
-        box_h = target_h + frame_pad * 2 + badge_h
-        bx, by = 56, 260
-        if by + box_h > 855:
-            by = 855 - box_h
-
-        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(overlay)
-        d.rounded_rectangle((bx, by, bx + box_w, by + box_h), radius=18, fill=(10, 17, 32, 238), outline=(56, 189, 248, 225), width=3)
-        font = load_font(20)
-        d.text((bx + frame_pad + 4, by + 10), "TEAM ACCESS // PIN GATE", font=font, fill=(56, 189, 248, 255))
-        overlay.paste(pin_resized, (bx + frame_pad, by + badge_h + frame_pad // 2), pin_resized)
-        Image.alpha_composite(canvas, overlay).convert("RGB").save(out_png, format="PNG")
-
-
-def _add_s5_ai_badge(src_png: Path, out_png: Path) -> None:
-    with Image.open(src_png) as im:
-        canvas = im.convert("RGBA")
-        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(overlay)
-        title_font = load_font(25)
-        sub_font = load_font(19)
-        t1 = "Extensible AI Layer:"
-        t2 = "Physical & Cyber Security Risk Assessment"
-        w = max(int(math.ceil(title_font.getlength(t1))), int(math.ceil(sub_font.getlength(t2)))) + 56
-        h = 94
-        x, y = 64, 68
-        d.rounded_rectangle((x, y, x + w, y + h), radius=14, fill=(11, 18, 34, 236), outline=(56, 189, 248, 230), width=3)
-        d.text((x + 26, y + 16), t1, font=title_font, fill=(56, 189, 248, 255))
-        d.text((x + 26, y + 50), t2, font=sub_font, fill=(248, 250, 252, 255))
-        Image.alpha_composite(canvas, overlay).convert("RGB").save(out_png, format="PNG")
-
-
-def _build_closing_slide(out_png: Path) -> None:
-    img = Image.new("RGBA", (OUT_W, OUT_H), (10, 16, 30, 255))
-    d = ImageDraw.Draw(img)
-
-    # Subtle architectural coordinate gridlines (zero neon glow)
-    for gx in range(0, OUT_W, 120):
-        d.line([(gx, 0), (gx, OUT_H)], fill=(30, 41, 59, 65), width=1)
-    for gy in range(0, OUT_H, 120):
-        d.line([(0, gy), (OUT_W, gy)], fill=(30, 41, 59, 65), width=1)
-
-    # Editorial card balanced left-of-center so upper-right 170x170 avatar stays 100% clear
-    cx0, cy0, cx1, cy1 = 150, 200, 1460, 770
-    d.rounded_rectangle((cx0, cy0, cx1, cy1), radius=24, fill=(15, 23, 42, 244), outline=(56, 189, 248, 175), width=3)
-
-    f_kicker = load_font(22)
-    f_url = load_font(62)
-    f_author = load_font(28)
-    f_bullet = load_font(27)
-
-    d.text((cx0 + 64, cy0 + 54), "NORTH AMERICAN GRID INTELLIGENCE // TEAM REVIEW", font=f_kicker, fill=(56, 189, 248, 255))
-    d.text((cx0 + 64, cy0 + 110), "pierrepowerscraper.ca", font=f_url, fill=(248, 250, 252, 255))
-    d.text((cx0 + 64, cy0 + 198), "Created by MWO Pierre Rouleau", font=f_author, fill=(203, 213, 225, 255))
-
-    d.line([(cx0 + 64, cy0 + 266), (cx1 - 64, cy0 + 266)], fill=(51, 65, 85, 220), width=2)
-    d.text((cx0 + 64, cy0 + 296), "FEEDBACK AREAS FOR NEXT ITERATION", font=f_kicker, fill=(148, 163, 184, 255))
-
-    bullets = "Missing Data Layers   •   Physical/Cyber Risk Checks   •   UI Friction"
-    bx0, by0, bx1, by1 = cx0 + 64, cy0 + 344, cx1 - 64, cy0 + 448
-    d.rounded_rectangle((bx0, by0, bx1, by1), radius=14, fill=(30, 41, 59, 225), outline=(56, 189, 248, 130), width=2)
-    bw = f_bullet.getlength(bullets)
-    tx = bx0 + ((bx1 - bx0) - bw) / 2.0
-    d.text((tx, by0 + 34), bullets, font=f_bullet, fill=(248, 250, 252, 255))
-
-    img.convert("RGB").save(out_png, format="PNG")
-
-
-def capture_live_scenes(pin: str) -> dict[str, Path]:
-    CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
-    raw_dir = CAPTURES_DIR / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
-
-    paths = {
-        "s1_hook": CAPTURES_DIR / "s1_hook.png",
-        "s1_hook_pin": CAPTURES_DIR / "s1_hook_pin.png",
-        "s2a_layers": CAPTURES_DIR / "s2a_layers.png",
-        "s2b_zoom_hifld": CAPTURES_DIR / "s2b_zoom_hifld.png",
-        "s3_ieso_brief": CAPTURES_DIR / "s3_ieso_brief.png",
-        "s4_facility_popup": CAPTURES_DIR / "s4_facility_popup.png",
-        "s5_corridor_ai_risk": CAPTURES_DIR / "s5_corridor_ai_risk.png",
-        "s6_closing": CAPTURES_DIR / "s6_closing.png",
-    }
-    pin_crop = raw_dir / "pin_card_crop.png"
-
-    post_errors: list[str] = []
-    page_errors: list[str] = []
-    unlocked = False
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        ctx = browser.new_context(
-            viewport={"width": VP_W, "height": VP_H},
-            device_scale_factor=2,
+def _stop_tts_servers() -> None:
+    try:
+        urllib.request.urlopen(f"{TTS_BASE_URL}/shutdown", timeout=2)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        pass
+    time.sleep(1.0)
+    try:
+        subprocess.run(
+            [
+                "powershell", "-NoProfile", "-Command",
+                "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*tts_server.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+            ],
+            capture_output=True,
+            timeout=10,
+            check=False,
         )
-        page = ctx.new_page()
-        page.on("console", lambda m: post_errors.append(m.text) if (unlocked and m.type == "error") else None)
-        page.on("pageerror", lambda err: page_errors.append(str(err)))
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
-        page.goto(WORKER_URL, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_selector("#pin-overlay[open]", timeout=12000)
-        page.locator("#pin-card").screenshot(path=str(pin_crop))
-
-        for digit in pin:
-            page.click(f".pin-keypad button:has-text('{digit}')")
-        page.wait_for_function("() => document.getElementById('pin-overlay').classList.contains('unlocked')", timeout=15000)
-        unlocked = True
-        page.wait_for_selector("#grid-brief-card:not([hidden])", timeout=12000)
-        page.wait_for_timeout(2200)
-
-        # Scene 1: Full unlocked North American macro corridor map (clean backdrop for hook + PIN inset)
-        page.evaluate("""() => {
-          toggleFilterDrawer(false);
-          toggleGridBrief(false);
-          toggleLegend(true);
-          navigateCorridor(document.getElementById('pill-macro'), 'macro');
-        }""")
-        page.wait_for_timeout(2000)
-        r1 = raw_dir / "s1.png"
-        page.screenshot(path=str(r1))
-        _downscale_1080p(r1, paths["s1_hook"])
-        _build_s1_pin_inset(paths["s1_hook"], pin_crop, paths["s1_hook_pin"])
-
-        # Scene 2A: Wide corridor view with Filter Drawer OPEN showing KPI counts (1876 plants, 43 subs, 30 dcs, 14 Enbridge)
-        page.evaluate("""() => {
-          toggleFilterDrawer(true);
-          toggleGridBrief(false);
-          map.setView([46.5, -84.0], 4.6, { animate: false });
-        }""")
-        page.wait_for_timeout(1800)
-        r2a = raw_dir / "s2a.png"
-        page.screenshot(path=str(r2a))
-        _downscale_1080p(r2a, paths["s2a_layers"])
-
-        # Scene 2B: Zoom past level 8 on Satellite Hybrid + Live ArcGIS HIFLD Transmission Lines ON
-        page.evaluate("""() => {
-          toggleFilterDrawer(false);
-          switchBasemap('sat');
-          if (!filterState.master.liveHifld) {
-            toggleLiveHifldSwitch(document.getElementById('sw-live-hifld'));
-          }
-          map.setView([43.65, -79.40], 9.4, { animate: false });
-        }""")
-        page.wait_for_timeout(4200)
-        r2b = raw_dir / "s2b.png"
-        page.screenshot(path=str(r2b))
-        _downscale_1080p(r2b, paths["s2b_zoom_hifld"])
-
-        # Scene 3: Live IESO + Daily Grid Brief panel open, centered cleanly away from upper-right avatar
-        page.evaluate("""() => {
-          if (filterState.master.liveHifld) {
-            toggleLiveHifldSwitch(document.getElementById('sw-live-hifld'));
-          }
-          map.setView([45.2, -76.5], 6.0, { animate: false });
-          toggleGridBrief(true);
-          const card = document.getElementById('grid-brief-card');
-          card.style.left = '430px';
-          card.style.right = 'auto';
-          card.style.top = '90px';
-          card.style.width = '520px';
-        }""")
-        page.wait_for_timeout(1600)
-        brief_box = page.locator("#grid-brief-card").bounding_box()
-        r3 = raw_dir / "s3.png"
-        page.screenshot(path=str(r3))
-        _downscale_1080p(r3, paths["s3_ieso_brief"])
-        _draw_highlight_frame(paths["s3_ieso_brief"], brief_box, pad=10)
-
-        # Restore brief card & collapse for clean Scene 4
-        page.evaluate("""() => {
-          const card = document.getElementById('grid-brief-card');
-          card.style.left = '';
-          card.style.right = '';
-          card.style.top = '';
-          card.style.width = '';
-          toggleGridBrief(false);
-          const f = PLANTS_DATA.features.find(x => (x.properties?.name || '').toLowerCase().includes('bruce nuclear'));
-          map.setView([f.geometry.coordinates[1], f.geometry.coordinates[0]], 11, { animate: false });
-        }""")
-        page.wait_for_timeout(1800)
-
-        # Scene 4: Bruce Nuclear popup with 4-button action bar highlighted
-        opened = page.evaluate("""() => {
-          const f = PLANTS_DATA.features.find(x => (x.properties?.name || '').toLowerCase().includes('bruce nuclear'));
-          let target = null;
-          _walkGroup(layers.plants, (l) => {
-            if (!target && typeof l.getPopup === 'function' && l.getPopup() && typeof l.getLatLng === 'function') {
-              const ll = l.getLatLng();
-              if (Math.abs(ll.lat - f.geometry.coordinates[1]) < 0.03 && Math.abs(ll.lng - f.geometry.coordinates[0]) < 0.03) {
-                target = l;
-              }
-            }
-          });
-          if (!target) return false;
-          map.panBy([120, -40], { animate: false });
-          target.openPopup();
-          return true;
-        }""")
-        if not opened:
-            raise RuntimeError("Failed to open Bruce Nuclear popup for Scene 4")
-        page.wait_for_selector(".leaflet-popup-content .facility-actions a", timeout=8000)
-        page.wait_for_timeout(1000)
-        actions_box = page.locator(".leaflet-popup-content .facility-actions").bounding_box()
-        r4 = raw_dir / "s4.png"
-        page.screenshot(path=str(r4))
-        _downscale_1080p(r4, paths["s4_facility_popup"])
-        _draw_highlight_frame(paths["s4_facility_popup"], actions_box, pad=8)
-
-        # Scene 5: QC-NY / Ontario Nuclear-to-Datacenter corridor with editorial AI Risk badge
-        page.evaluate("""() => {
-          map.closePopup();
-          toggleGridBrief(false);
-          map.setView([44.1, -76.1], 6.4, { animate: false });
-        }""")
-        page.wait_for_timeout(1800)
-        r5 = raw_dir / "s5.png"
-        page.screenshot(path=str(r5))
-        _downscale_1080p(r5, CAPTURES_DIR / "_s5_raw.png")
-        _add_s5_ai_badge(CAPTURES_DIR / "_s5_raw.png", paths["s5_corridor_ai_risk"])
-
-        ctx.close()
-        browser.close()
-
-    if post_errors or page_errors:
-        raise RuntimeError(f"Playwright errors: console={post_errors[:3]} page={page_errors[:3]}")
-
-    _build_closing_slide(paths["s6_closing"])
-    print(f"[Playwright] Captured 6 scenes (1920x1080, 0 console/page errors)", flush=True)
-    return paths
-
-
-# ---------------------------------------------------------------------------
-# STAGE A: Sequential Qwen3-TTS (`cuda:1`) + Audio Mastering
-# ---------------------------------------------------------------------------
 
 def _tts_health() -> bool:
     try:
-        with urllib.request.urlopen(f"{TTS_BASE_URL}/health", timeout=3.0) as resp:
-            return resp.status == 200 and json.loads(resp.read().decode("utf-8")).get("status") == "ok"
-    except Exception:
+        with urllib.request.urlopen(f"{TTS_BASE_URL}/health", timeout=2) as r:
+            return r.status == 200
+    except (urllib.error.URLError, TimeoutError, OSError):
         return False
-
-
-def _stop_tts_servers() -> None:
-    ps = "\n".join([
-        "$ErrorActionPreference = 'SilentlyContinue'",
-        "$c = Get-NetTCPConnection -LocalPort 7860,7861 -State Listen -ErrorAction SilentlyContinue",
-        "if ($c) { $c.OwningProcess | Sort-Object -Unique | ForEach-Object { if ($_ -gt 0) { Stop-Process -Id $_ -Force } } }",
-        "Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -like '*tts_server.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }",
-    ])
-    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, timeout=15, check=False)
-    time.sleep(0.6)
 
 
 def synthesize_scenes_tts() -> list[Path]:
     if not VOICE_STUDIO_PYTHON.exists() or not VOICE_STUDIO_SERVER.exists():
-        raise FileNotFoundError(f"Voice Studio missing: {VOICE_STUDIO_PYTHON}")
-    if not (PRIMARY_REF_WAV.exists() or FALLBACK_REF_WAV.exists()):
-        raise FileNotFoundError("Reference voice WAV missing.")
-
-    AUDIO_TMP_DIR.mkdir(parents=True, exist_ok=True)
+        raise FileNotFoundError("Voice Studio python or tts_server.py missing")
     unload_ollama_if_needed()
+    AUDIO_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    _stop_tts_servers()
 
-    raw_paths: list[Path] = []
+    ref_wav = PRIMARY_REF_WAV if PRIMARY_REF_WAV.exists() else FALLBACK_REF_WAV
+    if not ref_wav.exists():
+        raise FileNotFoundError(f"Missing reference WAV: {ref_wav}")
+
+    env = os.environ.copy()
+    env["CUDA_VISIBLE_DEVICES"] = "1"
+    env["PIERRE_TTS_VOICE"] = PIERRE_VOICE_ID
+    env["PIERRE_TTS_REF_WAV"] = str(ref_wav)
+
     proc: subprocess.Popen[bytes] | None = None
+    raw_paths: list[Path] = []
     try:
+        proc = subprocess.Popen(
+            [str(VOICE_STUDIO_PYTHON), str(VOICE_STUDIO_SERVER), "--api-only"],
+            cwd=str(VOICE_STUDIO_DIR),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + 90.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError(f"tts_server.py exited unexpectedly rc={proc.returncode}")
+            if _tts_health():
+                break
+            time.sleep(1.0)
         if not _tts_health():
-            env = os.environ.copy()
-            env.pop("CUDA_VISIBLE_DEVICES", None)
-            env["QWEN_TTS_DEVICE"] = "cuda:1"
-            if WINGET_FFMPEG_BIN_DIR.exists():
-                env["PATH"] = f"{WINGET_FFMPEG_BIN_DIR}{os.pathsep}{env.get('PATH', '')}"
-            proc = subprocess.Popen(
-                [str(VOICE_STUDIO_PYTHON), str(VOICE_STUDIO_SERVER)],
-                cwd=str(VOICE_STUDIO_DIR),
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-            )
-            deadline = time.monotonic() + 120.0
-            while time.monotonic() < deadline:
-                if proc.poll() is not None:
-                    raise RuntimeError(f"tts_server.py exited during startup (rc={proc.returncode})")
-                if _tts_health():
-                    break
-                time.sleep(1.5)
-            else:
-                raise TimeoutError("Timed out waiting for tts_server.py /health")
+            raise RuntimeError("tts_server.py failed health check within 90s")
 
         for sc in SCENES:
             out_wav = AUDIO_TMP_DIR / f"{sc['id']}_raw.wav"
-            payload = json.dumps({
-                "model": "qwen-tts",
-                "voice": PIERRE_VOICE_ID,
-                "input": sc["text"],
-                "response_format": "wav",
-            }).encode("utf-8")
             req = urllib.request.Request(
                 f"{TTS_BASE_URL}/v1/audio/speech",
-                data=payload,
+                data=json.dumps({
+                    "model": "qwen3-tts",
+                    "input": sc["text"],
+                    "voice": PIERRE_VOICE_ID,
+                    "response_format": "wav",
+                    "speed": 1.0,
+                    "language": "English",
+                }).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=180) as resp:
-                if resp.status != 200:
-                    raise RuntimeError(f"TTS HTTP {resp.status}")
                 audio_bytes = resp.read()
             if len(audio_bytes) <= 1024 or audio_bytes[:4] != b"RIFF":
                 raise RuntimeError(f"Invalid WAV returned for {sc['id']}")
@@ -644,7 +382,7 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
     silence_filter = (
         "silenceremove=start_periods=1:start_duration=0.04:start_threshold=-45dB:"
         "stop_periods=-1:stop_duration=0.22:stop_threshold=-45dB,"
-        "aresample=44100,aformat=sample_fmts=s16:channel_layouts=stereo"
+        "aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo"
     )
     atempo = 1.04
     scaled_paths: list[Path] = []
@@ -658,7 +396,7 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
         af = (
             f"atempo={atempo:.4f},"
             "afade=t=in:st=0:d=0.015,"
-            "aresample=44100,aformat=sample_fmts=s16:channel_layouts=stereo"
+            "aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo"
         )
         run_cmd([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(tr), "-af", af, str(sc_wav)])
         dur = probe_duration(sc_wav)
@@ -674,7 +412,7 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
     for p, dur in [(lead_wav, LEAD_IN_SEC), (gap_wav, GAP_SEC), (tail_wav, TAIL_OUT_SEC)]:
         run_cmd([
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{dur:.3f}", str(p),
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", f"{dur:.3f}", str(p),
         ])
 
     entries = [lead_wav]
@@ -717,7 +455,8 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
         f"loudnorm=I=-14.0:TP=-1.5:LRA=11.0:"
         f"measured_I={ln['input_i']}:measured_TP={ln['input_tp']}:"
         f"measured_LRA={ln['input_lra']}:measured_thresh={ln['input_thresh']}:"
-        f"offset={ln['target_offset']}:linear=true"
+        f"offset={ln['target_offset']}:linear=true,"
+        "aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo"
     )
     run_cmd([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(pre_norm), "-af", ln_filter, str(master_wav)])
 
@@ -730,7 +469,7 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
     run_cmd([
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-ss", f"{speech_start:.3f}", "-t", f"{speech_dur:.3f}",
-        "-i", str(master_wav), str(speech_wav),
+        "-i", str(master_wav), "-ar", "44100", str(speech_wav),
     ])
 
     timeline = {
@@ -749,7 +488,330 @@ def master_audio_and_timeline(raw_paths: list[Path]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# STAGE B: Sequential MuseTalk v1.5 Avatar (`cuda:1`)
+# STAGE 2: Continuous Retina 2x Live Playwright Video Capture
+# ---------------------------------------------------------------------------
+
+def _wait_until(t_anchor: float, target_offset_sec: float) -> None:
+    rem = (t_anchor + target_offset_sec) - time.monotonic()
+    if rem > 0.02:
+        time.sleep(rem)
+
+
+def _close_any_popup(page) -> None:
+    btn = page.locator(".leaflet-popup-close-button")
+    if btn.count() > 0 and btn.first.is_visible():
+        btn.first.click()
+        time.sleep(0.15)
+
+
+def _close_any_popup(page) -> None:
+    btn = page.locator(".leaflet-popup-close-button")
+    if btn.count() > 0 and btn.first.is_visible():
+        btn.first.evaluate("el => el.click()")
+        time.sleep(0.15)
+
+
+def _scroll_popup_smoothly(page, frac: float) -> None:
+    page.evaluate(
+        """(frac) => {
+          const el = document.querySelector('.leaflet-popup-content');
+          if (el) el.scrollTo({ top: Math.round(el.scrollHeight * frac), behavior: 'smooth' });
+        }""",
+        frac,
+    )
+
+
+def _open_search_target(page, query: str, badge: str | None = None, text_hint: str | None = None, clear_first: bool = True, pan_offset: tuple[int, int] = (0, -90)) -> None:
+    _close_any_popup(page)
+    inp = page.locator("#hud-global-search")
+    inp.evaluate("el => el.focus()")
+    if clear_first:
+        inp.fill("")
+    inp.type(query, delay=38)
+    page.wait_for_selector("#hud-global-search-results .global-search-item", state="visible", timeout=8000)
+    items = page.locator("#hud-global-search-results .global-search-item")
+    pick = items.first
+    if badge or text_hint:
+        for i in range(items.count()):
+            txt = items.nth(i).inner_text()
+            if (not badge or badge in txt) and (not text_hint or text_hint.lower() in txt.lower()):
+                pick = items.nth(i)
+                break
+    onclick_attr = pick.get_attribute("onclick") or ""
+    m_focus = re.search(r"focusMapFeature\(\s*'([^']+)'\s*,\s*'([^']+)'", onclick_attr)
+    time.sleep(0.20)
+    pick.evaluate("el => el.click()")
+    time.sleep(1.45)
+    dx, dy = pan_offset
+    if dx or dy:
+        page.evaluate("([dx, dy]) => { if (map) map.panBy([dx, dy], { animate: false }); }", [dx, dy])
+        time.sleep(0.25)
+    if m_focus:
+        f_kind, f_id = m_focus.group(1), m_focus.group(2)
+        page.evaluate(
+            """async ([kind, fid]) => {
+              if (typeof ensureFeatureLayerEnabled === 'function') ensureFeatureLayerEnabled(kind);
+              if (kind === 'plant' && map && map.getZoom() < 11) {
+                const entry0 = FEATURE_LAYER_REFS.get(`${kind}:${fid}`);
+                if (entry0?.latlng) map.setView(entry0.latlng, 11, { animate: false });
+                else map.setZoom(11, { animate: false });
+              }
+              if (kind === 'plant' && typeof renderPlants === 'function') await renderPlants();
+              const refreshed = FEATURE_LAYER_REFS.get(`${kind}:${fid}`);
+              if (refreshed?.layer) {
+                if (typeof refreshed.layer.getPopup === 'function' && refreshed.layer.getPopup()) {
+                  refreshed.layer.getPopup().options.autoPan = false;
+                }
+                if (refreshed.layer.openPopup) refreshed.layer.openPopup();
+              }
+            }""",
+            [f_kind, f_id],
+        )
+    page.wait_for_selector(".leaflet-popup-content", state="visible", timeout=8000)
+    time.sleep(0.45)
+
+
+def capture_live_walkthrough_video(pin: str, timeline: dict) -> dict:
+    """Authenticate, then record true 2x Retina 2880x1620 frames via CDP screencast synced to audio cues."""
+    import base64
+
+    frames_dir = TMP_DIR / "cdp_frames"
+    if frames_dir.exists():
+        shutil.rmtree(frames_dir)
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
+
+    storage_json = TMP_DIR / "storage_state.json"
+    sc_map = {s["id"]: s for s in timeline["scenes"]}
+    total_sec = timeline["total_sec"]
+    cue_log: list[dict] = []
+    recorded_frames: list[tuple[float, Path]] = []
+
+    def mark(name: str, target_sec: float, t0: float) -> None:
+        actual = round(time.monotonic() - t0, 3)
+        drift = round(actual - target_sec, 3)
+        cue_log.append({"cue": name, "target_sec": round(target_sec, 3), "actual_sec": actual, "drift_sec": drift})
+        print(f"[Cue] {name}: target={target_sec:.2f}s actual={actual:.2f}s drift={drift:+.2f}s", flush=True)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--force-device-scale-factor=2", "--high-dpi-support=1"],
+        )
+        try:
+            # 1. Authenticate cleanly into storage_state so recorded frame 0 has no PIN gate
+            auth_ctx = browser.new_context(viewport={"width": VP_W, "height": VP_H}, device_scale_factor=2)
+            auth_page = auth_ctx.new_page()
+            auth_page.goto(WORKER_URL, wait_until="domcontentloaded", timeout=30000)
+            auth_page.wait_for_selector("#pin-overlay", state="visible", timeout=15000)
+            for digit in pin:
+                auth_page.locator("#pin-overlay .pin-btn", has_text=digit).first.click()
+                time.sleep(0.05)
+            auth_page.wait_for_selector("#team-topbar", state="visible", timeout=20000)
+            auth_page.wait_for_timeout(800)
+            auth_ctx.storage_state(path=str(storage_json))
+            auth_ctx.close()
+
+            # 2. Continuous 2x Retina 2880x1620 CDP Screencast Capture
+            rec_ctx = browser.new_context(
+                storage_state=str(storage_json),
+                viewport={"width": VP_W, "height": VP_H},
+                device_scale_factor=2,
+            )
+            page = rec_ctx.new_page()
+            page.goto(WORKER_URL, wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_selector("#team-topbar", state="visible", timeout=20000)
+            page.evaluate("""() => {
+              if (typeof toggleFilterDrawer === 'function') toggleFilterDrawer(false);
+              if (typeof toggleLegend === 'function') toggleLegend(false);
+              if (typeof toggleGridBrief === 'function') toggleGridBrief(false);
+              if (map) map.setView([45.6, -82.0], 5.3, { animate: false });
+            }""")
+            page.wait_for_timeout(1200)
+
+            cdp = rec_ctx.new_cdp_session(page)
+            frame_counter = {"n": 0}
+            t_choreo_start = time.monotonic()
+
+            def on_frame(ev: dict) -> None:
+                idx = frame_counter["n"]
+                frame_counter["n"] += 1
+                ts = float(ev.get("metadata", {}).get("timestamp") or time.time())
+                out_jpg = frames_dir / f"f_{idx:05d}.jpg"
+                out_jpg.write_bytes(base64.b64decode(ev["data"]))
+                recorded_frames.append((ts, out_jpg))
+                try:
+                    cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
+                except Exception:
+                    pass
+
+            cdp.on("Page.screencastFrame", on_frame)
+            cdp.send("Page.startScreencast", {
+                "format": "jpeg",
+                "quality": 93,
+                "maxWidth": 2880,
+                "maxHeight": 1620,
+                "everyNthFrame": 1,
+            })
+
+            t0 = time.monotonic()
+            t_start_epoch = time.time()
+            s1 = sc_map["s1_why"]
+            s2 = sc_map["s2_nuclear"]
+            s3 = sc_map["s3_gas"]
+            s4 = sc_map["s4_pipeline"]
+
+            # Pre-cue gentle pan during 1.5s lead-in
+            page.evaluate("() => { if (map) map.panBy([120, 40], { animate: true, duration: 1.4 }); }")
+
+            # --- BEAT 1: Why Use It + Weekday Brief (placed left-side clear of upper-right avatar) + Fuel Mix ---
+            _wait_until(t0, s1["start_sec"])
+            mark("s1_start_brief_open", s1["start_sec"], t0)
+            page.evaluate("""() => {
+              const card = document.getElementById('grid-brief-card');
+              if (card) { card.style.left = '16px'; card.style.right = 'auto'; card.style.top = '72px'; }
+              if (typeof toggleGridBrief === 'function') toggleGridBrief(true);
+              if (map) map.setView([44.2, -79.2], 6.4, { animate: true, duration: 2.2 });
+            }""")
+            _wait_until(t0, s1["start_sec"] + 4.0)
+            mark("s1_hover_fuel_bar", s1["start_sec"] + 4.0, t0)
+            box = page.locator("#brief-fuel-mix-wrap").bounding_box()
+            if box:
+                page.mouse.move(box["x"] + box["width"] * 0.25, box["y"] + box["height"] * 0.5, steps=18)
+                time.sleep(0.8)
+                page.mouse.move(box["x"] + box["width"] * 0.65, box["y"] + box["height"] * 0.5, steps=18)
+            _wait_until(t0, s1["start_sec"] + 10.0)
+            mark("s1_pan_ontario", s1["start_sec"] + 10.0, t0)
+            page.evaluate("() => { if (map) map.panBy([-90, 20], { animate: true, duration: 2.2 }); }")
+            _wait_until(t0, s1["end_sec"] - 1.2)
+            page.evaluate("""() => {
+              if (typeof toggleGridBrief === 'function') toggleGridBrief(false);
+              const card = document.getElementById('grid-brief-card');
+              if (card) { card.style.left = ''; card.style.right = ''; card.style.top = ''; card.hidden = true; }
+            }""")
+
+            # --- BEAT 2: Bruce Nuclear 6,550 MW · 8 CANDU Units Popup ---
+            _wait_until(t0, s2["start_sec"])
+            mark("s2_search_bruce", s2["start_sec"], t0)
+            page.evaluate("() => { if (typeof filterState !== 'undefined' && filterState.master) filterState.master.clusterPlants = false; }")
+            _open_search_target(page, "Bruce nuclear", badge="PLANT", pan_offset=(0, -100))
+            page.screenshot(path=str(CAPTURES_DIR / "qc_bruce_popup.png"))
+            _wait_until(t0, s2["start_sec"] + 6.5)
+            mark("s2_scroll_bruce_mid", s2["start_sec"] + 6.5, t0)
+            _scroll_popup_smoothly(page, 0.55)
+            _wait_until(t0, s2["start_sec"] + 13.0)
+            mark("s2_scroll_bruce_bottom", s2["start_sec"] + 13.0, t0)
+            _scroll_popup_smoothly(page, 1.0)
+            _wait_until(t0, s2["start_sec"] + 18.5)
+            mark("s2_peek_pickering", s2["start_sec"] + 18.5, t0)
+            _open_search_target(page, "Pickering nuclear", badge="PLANT", pan_offset=(0, -100))
+            _wait_until(t0, s2["end_sec"] - 0.6)
+            _close_any_popup(page)
+
+            # --- BEAT 3: Gas-Electric Links (TC Mainline -> Dawn/Parkway -> GTA Gas Plant) ---
+            _wait_until(t0, s3["start_sec"])
+            mark("s3_gas_electric_mode", s3["start_sec"], t0)
+            page.locator("#preset-gas_electric").evaluate("el => el.click()")
+            page.evaluate("() => { if (map) map.flyTo([43.15, -80.85], 7.4, { animate: true, duration: 2.2 }); }")
+            _wait_until(t0, s3["start_sec"] + 5.0)
+            mark("s3_glide_parkway", s3["start_sec"] + 5.0, t0)
+            page.evaluate("() => { if (map) map.flyTo([43.73, -79.68], 10.6, { animate: true, duration: 2.2 }); }")
+            _wait_until(t0, s3["start_sec"] + 9.5)
+            mark("s3_open_goreway", s3["start_sec"] + 9.5, t0)
+            _open_search_target(page, "Goreway power", badge="PLANT", pan_offset=(0, -100))
+            page.screenshot(path=str(CAPTURES_DIR / "qc_gas_popup.png"))
+            _wait_until(t0, s3["start_sec"] + 15.0)
+            mark("s3_scroll_goreway_dep", s3["start_sec"] + 15.0, t0)
+            _scroll_popup_smoothly(page, 1.0)
+            _wait_until(t0, s3["end_sec"] - 0.5)
+            _close_any_popup(page)
+
+            # --- BEAT 4: 2027-2032 Future Projects Pipeline (shift drawer left side so center popup + upper-right avatar stay unobstructed) ---
+            _wait_until(t0, s4["start_sec"])
+            mark("s4_future_projects_open", s4["start_sec"], t0)
+            page.locator("#preset-future_projects").evaluate("el => el.click()")
+            page.wait_for_selector("#intel-side-drawer:not([hidden])", timeout=8000)
+            page.evaluate("""() => {
+              const d = document.getElementById('intel-side-drawer');
+              if (d) { d.style.right = 'auto'; d.style.left = '16px'; d.style.top = '72px'; }
+              if (map) map.flyTo([44.1, -79.3], 6.4, { animate: true, duration: 1.6 });
+            }""")
+            _wait_until(t0, s4["start_sec"] + 3.2)
+            mark("s4_filter_nuclear", s4["start_sec"] + 3.2, t0)
+            page.locator("#intel-drawer-body .fp-cat-chip", has_text="Nuclear").evaluate("el => el.click()")
+            _wait_until(t0, s4["start_sec"] + 6.0)
+            mark("s4_filter_gas", s4["start_sec"] + 6.0, t0)
+            page.locator("#intel-drawer-body .fp-cat-chip", has_text="Gas").evaluate("el => el.click()")
+            _wait_until(t0, s4["start_sec"] + 8.5)
+            mark("s4_fly_bruce_c", s4["start_sec"] + 8.5, t0)
+            page.locator("#intel-drawer-body .fp-cat-chip", has_text="All").evaluate("el => el.click()")
+            page.evaluate("() => { const b = document.getElementById('intel-drawer-body'); if (b) b.scrollTo({ top: 180, behavior: 'smooth' }); }")
+            time.sleep(0.5)
+            _open_search_target(page, "Bruce C", badge="FUTURE", pan_offset=(-150, -90))
+            _scroll_popup_smoothly(page, 0.7)
+            _wait_until(t0, s4["start_sec"] + 15.0)
+            mark("s4_fly_darlington_smr", s4["start_sec"] + 15.0, t0)
+            _open_search_target(page, "Darlington New Nuclear", badge="FUTURE", pan_offset=(-150, -90))
+            _wait_until(t0, s4["start_sec"] + 19.5)
+            mark("s4_fly_port_hope", s4["start_sec"] + 19.5, t0)
+            _open_search_target(page, "Port Hope", badge="FUTURE", text_hint="Cameco", pan_offset=(-150, -90))
+            _scroll_popup_smoothly(page, 0.8)
+
+            _wait_until(t0, total_sec + 0.4)
+            mark("capture_end", total_sec + 0.4, t0)
+            t_end_epoch = time.time()
+
+            try:
+                cdp.send("Page.stopScreencast")
+            except Exception:
+                pass
+            rec_ctx.close()
+        finally:
+            browser.close()
+
+    if not recorded_frames:
+        raise RuntimeError("No CDP Retina frames captured!")
+
+    # Write FFmpeg concat demuxer with exact frame-to-frame durations starting from t_start_epoch
+    manifest_txt = TMP_DIR / "cdp_concat.txt"
+    lines: list[str] = []
+    # Find index closest to t_start_epoch so visual t=0 aligns cleanly to audio t=0
+    start_idx = 0
+    for idx, (ts, _) in enumerate(recorded_frames):
+        if ts >= t_start_epoch:
+            start_idx = max(0, idx - 1)
+            break
+
+    trimmed = recorded_frames[start_idx:]
+    with Image.open(trimmed[0][1]) as sample_im:
+        raw_w, raw_h = sample_im.size
+
+    for i, (ts, fpath) in enumerate(trimmed):
+        lines.append(f"file '{fpath.resolve().as_posix()}'")
+        if i < len(trimmed) - 1:
+            dt = max(0.015, trimmed[i + 1][0] - ts)
+        else:
+            dt = max(0.25, t_end_epoch - ts)
+        lines.append(f"duration {dt:.4f}")
+    lines.append(f"file '{trimmed[-1][1].resolve().as_posix()}'")
+    manifest_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    sum_dt = sum(
+        max(0.015, trimmed[i + 1][0] - trimmed[i][0]) if i < len(trimmed) - 1 else max(0.25, t_end_epoch - trimmed[i][0])
+        for i in range(len(trimmed))
+    )
+    print(f"[Retina Capture] {len(trimmed)} CDP frames @ {raw_w}x{raw_h} | span={sum_dt:.2f}s (target={total_sec:.2f}s)", flush=True)
+    return {
+        "concat_manifest": str(manifest_txt),
+        "raw_width": raw_w,
+        "raw_height": raw_h,
+        "frames_count": len(trimmed),
+        "cues": cue_log,
+    }
+
+
+# ---------------------------------------------------------------------------
+# STAGE 3: Sequential MuseTalk v1.5 Lip-Sync Avatar (`cuda:1`)
 # ---------------------------------------------------------------------------
 
 def _sync_avatar_cache() -> None:
@@ -832,7 +894,7 @@ def render_musetalk_speech(speech_wav: Path, out_mp4: Path) -> Path:
         if not raw_vid.exists() or raw_vid.stat().st_size == 0:
             raise RuntimeError(f"MuseTalk output missing: {raw_vid}")
         shutil.move(str(raw_vid), str(out_mp4))
-        print(f"[MuseTalk] Rendered full speech avatar in {time.perf_counter() - t0:.1f}s", flush=True)
+        print(f"[MuseTalk] Rendered speech avatar in {time.perf_counter() - t0:.1f}s", flush=True)
         return out_mp4
     finally:
         if proc is not None and proc.poll() is None:
@@ -849,36 +911,13 @@ def render_musetalk_speech(speech_wav: Path, out_mp4: Path) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# STAGE C: Subtitles, Active 16:9 Bounds, Avatar Gate & Final Compositing
+# STAGE 4: QuickTime-Safe BT.709 H.264 Compositing (Subtitles @ y~0.85, 0 Watermarks)
 # ---------------------------------------------------------------------------
-
-def detect_active_canvas_bounds(sample_png: Path) -> tuple[int, int, int, int]:
-    """Detect non-letterboxed active 16:9 content bounds from captured scene."""
-    with Image.open(sample_png) as im:
-        rgb = im.convert("RGB")
-        w, h = rgb.size
-        # Verify corners aren't solid pitch black letterbox bars
-        px = rgb.load()
-        top_dark = all(sum(px[x, 2]) < 15 for x in range(0, w, 80))
-        bot_dark = all(sum(px[x, h - 3]) < 15 for x in range(0, w, 80))
-        if not top_dark and not bot_dark:
-            return 0, 0, w, h
-        ys = []
-        for y in range(h):
-            if any(sum(px[x, y]) > 18 for x in range(0, w, 40)):
-                ys.append(y)
-        if not ys:
-            return 0, 0, w, h
-        y0, y1 = ys[0], ys[-1]
-        return 0, y0, w, (y1 - y0 + 1)
-
 
 def _wrap_lines(text: str, max_chars: int = 52, max_lines: int = 2) -> list[str]:
     words = text.split()
-    total_chars = sum(len(w) for w in words)
     if len(words) <= 1 or len(text) <= max_chars:
         return [text]
-    # Balance smoothly into 2 lines <= max_chars each
     best: tuple[int, str, str] | None = None
     for i in range(1, len(words)):
         l1 = " ".join(words[:i])
@@ -914,7 +953,7 @@ def _render_subtitle_png(lines: list[str], out_png: Path) -> tuple[int, int]:
     pad_x, pad_y = 32, 16
     line_h = int(round(46 * 1.22))
     max_w = max(int(math.ceil(font.getlength(ln))) for ln in lines)
-    w = min(1580, max_w + pad_x * 2)
+    w = min(1620, max_w + pad_x * 2)
     h = len(lines) * line_h + pad_y * 2
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -938,7 +977,7 @@ def build_subtitle_chunks(timeline: dict) -> list[SubtitleChunk]:
         phrases: list[str] = []
         for part in parts:
             words = part.split()
-            if len(part) <= 96:
+            if len(part) <= 92:
                 phrases.append(part)
             else:
                 mid = len(words) // 2
@@ -963,107 +1002,17 @@ def build_subtitle_chunks(timeline: dict) -> list[SubtitleChunk]:
     return chunks
 
 
-def build_still_timeline(scene_paths: dict[str, Path], timeline: dict) -> list[tuple[Path, float]]:
-    """Map captured 6-scene stills (8 visual segments) cleanly onto mastered audio bounds."""
-    sc_list = timeline["scenes"]
-    mids = [round((sc_list[i]["end_sec"] + sc_list[i + 1]["start_sec"]) / 2.0, 3) for i in range(len(sc_list) - 1)]
-    total = timeline["total_sec"]
+def encode_variant(capture_meta: dict, timeline: dict, subtitle_overlays: list[dict], avatar_mp4: Path | None, out_mp4: Path) -> Path:
+    ffmpeg = resolve_tool("ffmpeg")
+    concat_manifest = Path(capture_meta["concat_manifest"])
+    total_sec = float(timeline["total_sec"])
 
-    b0 = 0.0
-    b1, b2, b3, b4, b5 = mids
-    s1_split = max(1.5, b1 - 2.0)
-    s2_half = round((b2 - b1) * 0.5, 3)
-
-    return [
-        (scene_paths["s1_hook"], round(s1_split - b0, 3)),
-        (scene_paths["s1_hook_pin"], round(b1 - s1_split, 3)),
-        (scene_paths["s2a_layers"], s2_half),
-        (scene_paths["s2b_zoom_hifld"], round((b2 - b1) - s2_half, 3)),
-        (scene_paths["s3_ieso_brief"], round(b3 - b2, 3)),
-        (scene_paths["s4_facility_popup"], round(b4 - b3, 3)),
-        (scene_paths["s5_corridor_ai_risk"], round(b5 - b4, 3)),
-        (scene_paths["s6_closing"], round(total - b5, 3)),
+    cmd = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-f", "concat", "-safe", "0", "-i", str(concat_manifest),
+        "-i", str(timeline["master_wav"]),
     ]
 
-
-def composite_walkthrough(
-    scene_paths: dict[str, Path],
-    timeline: dict,
-    avatar_mp4: Path | None,
-) -> Path:
-    ffmpeg = resolve_tool("ffmpeg")
-    SEGS_TMP_DIR.mkdir(parents=True, exist_ok=True)
-    OVERLAYS_TMP_DIR.mkdir(parents=True, exist_ok=True)
-
-    slide_x, slide_y, slide_w, slide_h = detect_active_canvas_bounds(scene_paths["s1_hook"])
-    segments = build_still_timeline(scene_paths, timeline)
-
-    # 1. Render base 1920x1080 @ 30fps video track with subtle 0.25s crossfades
-    seg_videos: list[Path] = []
-    for idx, (png_path, disp_dur) in enumerate(segments):
-        seg_out = SEGS_TMP_DIR / f"seg_{idx:02d}.mp4"
-        raw_dur = disp_dur + (XFADE_SEC if idx < len(segments) - 1 else 0.15)
-        run_cmd([
-            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-            "-loop", "1", "-framerate", str(FPS), "-i", str(png_path),
-            "-t", f"{raw_dur:.3f}",
-            "-vf", f"scale={OUT_W}:{OUT_H}:flags=lanczos,fps={FPS},format=yuv420p",
-            "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "16",
-            str(seg_out),
-        ])
-        seg_videos.append(seg_out)
-
-    base_mp4 = TMP_DIR / "base_scenes_1080p.mp4"
-    xf_cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
-    for sv in seg_videos:
-        xf_cmd.extend(["-i", str(sv)])
-
-    xf_parts: list[str] = []
-    cur_v = "0:v"
-    cum_offset = 0.0
-    for i in range(1, len(segments)):
-        cum_offset += segments[i - 1][1]
-        out_v = f"xv{i}"
-        xf_parts.append(
-            f"[{cur_v}][{i}:v]xfade=transition=fade:duration={XFADE_SEC:.3f}:offset={cum_offset:.3f}[{out_v}]"
-        )
-        cur_v = out_v
-    xf_cmd.extend([
-        "-filter_complex", ";".join(xf_parts),
-        "-map", f"[{cur_v}]",
-        "-t", f"{timeline['total_sec']:.3f}",
-        "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-pix_fmt", "yuv420p",
-        str(base_mp4),
-    ])
-    run_cmd(xf_cmd, timeout=240)
-
-    # 2. Render lower-third subtitle PNGs (bold 46px, <=52 chars/line, max 2 lines, y near 0.91)
-    overlays: list[dict] = []
-    chunks = build_subtitle_chunks(timeline)
-    sub_center_y = slide_y + int(round(0.91 * slide_h))
-    for ch in chunks:
-        png = OVERLAYS_TMP_DIR / f"sub_{ch.index:02d}.png"
-        lines = _wrap_lines(ch.text, max_chars=52, max_lines=2)
-        w, h = _render_subtitle_png(lines, png)
-        x = slide_x + (slide_w - w) // 2
-        y = min(OUT_H - h - 14, sub_center_y - h // 2)
-        overlays.append({"path": png, "x": x, "y": y, "start": ch.start_sec, "end": ch.end_sec})
-
-    # Subtle bottom-left watermark
-    wm_font = load_font(20)
-    wm_txt = "Created by MWO Pierre Rouleau"
-    wm_w = int(math.ceil(wm_font.getlength(wm_txt))) + 32
-    wm_h = 38
-    wm_png = OVERLAYS_TMP_DIR / "watermark.png"
-    wm_im = Image.new("RGBA", (wm_w, wm_h), (0, 0, 0, 0))
-    wm_d = ImageDraw.Draw(wm_im)
-    wm_d.rounded_rectangle((0, 0, wm_w - 1, wm_h - 1), radius=10, fill=(10, 16, 30, 185), outline=(56, 189, 248, 105), width=1)
-    wm_d.text((16, 9), wm_txt, font=wm_font, fill=(203, 213, 225, 230))
-    wm_im.save(wm_png)
-    overlays.append({"path": wm_png, "x": 24, "y": OUT_H - wm_h - 14, "start": 0.0, "end": timeline["total_sec"]})
-
-    # 3. Single-pass final composite: base + subtitles/watermark + speech-gated 170x170 upper-right avatar
-    cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(base_mp4), "-i", str(timeline["master_wav"])]
     next_idx = 2
     av_idx = None
     mt_idx = None
@@ -1074,15 +1023,20 @@ def composite_walkthrough(
         next_idx += 2
 
     ov_indices: list[tuple[int, dict]] = []
-    for ov in overlays:
+    for ov in subtitle_overlays:
         cmd.extend(["-i", str(ov["path"])])
         ov_indices.append((next_idx, ov))
         next_idx += 1
 
-    fparts: list[str] = []
-    cur_label = "0:v"
+    # Downsample Retina capture via Lanczos to 1920x1080 @ 30fps with 0.25s lead-in/tail-out fade
+    fo_vid = max(0.0, total_sec - 0.35)
+    fparts: list[str] = [
+        f"[0:v]scale={OUT_W}:{OUT_H}:flags=lanczos,fps={FPS},format=rgba,"
+        f"fade=t=in:st=0:d=0.35,fade=t=out:st={fo_vid:.3f}:d=0.35[vbase]"
+    ]
+    cur_label = "vbase"
     for step, (idx, ov) in enumerate(ov_indices):
-        out_label = f"v{step}"
+        out_label = f"vs{step}"
         fparts.append(
             f"[{cur_label}][{idx}:v]overlay=x={ov['x']}:y={ov['y']}:repeatlast=1:"
             f"enable='between(t,{ov['start']:.3f},{ov['end']:.3f})'[{out_label}]"
@@ -1091,54 +1045,88 @@ def composite_walkthrough(
 
     if av_idx is not None and mt_idx is not None:
         av_size = 170
-        av_x = slide_x + slide_w - int(round(0.10 * slide_w)) - av_size
-        av_y = slide_y + int(round(0.11 * slide_h))
+        av_x = OUT_W - int(round(0.10 * OUT_W)) - av_size
+        av_y = int(round(0.11 * OUT_H))
         st = timeline["speech_start_sec"]
         en = timeline["speech_end_sec"]
         dur = timeline["speech_duration_sec"]
         fo_st = max(st, en - 0.20)
         fparts.append(
             f"[{av_idx}:v]crop=ih:ih:(iw-ih)/2:0,scale={av_size}:{av_size}:flags=lanczos,fps={FPS},format=rgba[av];"
-            f"[{mt_idx}:v]crop=ih:ih:(iw-ih)/2:0,scale={av_size}:{av_size}:flags=lanczos,fps={FPS},format=gray[mt];"
+            f"[{mt_idx}:v]crop=ih:ih:(iw-ih)/2:0,scale={av_size}:{av_size}:flags=lanczos,fps={FPS},format=gray,lut=c0='clip(round((val-22)*255/213),0,255)'[mt];"
             f"[av][mt]alphamerge,format=yuva420p,trim=0:{dur:.3f},"
             f"setpts=PTS-STARTPTS+{st:.3f}/TB,"
             f"fade=t=in:st={st:.3f}:d=0.20:alpha=1,"
             f"fade=t=out:st={fo_st:.3f}:d=0.20:alpha=1[fg];"
             f"[{cur_label}][fg]overlay=x={av_x}:y={av_y}:eof_action=pass:"
-            f"enable='between(t,{st:.3f},{en:.3f})':format=auto[vfinal]"
+            f"enable='between(t,{st:.3f},{en:.3f})':format=auto[vpre]"
         )
-        cur_label = "vfinal"
-    else:
-        fparts.append(f"[{cur_label}]copy[vfinal]")
-        cur_label = "vfinal"
+        cur_label = "vpre"
+
+    fparts.append(
+        f"[{cur_label}]scale=in_color_matrix=auto:out_color_matrix=bt709:out_range=tv,"
+        f"format=yuv420p,setsar=1[vfinal]"
+    )
 
     cmd.extend([
         "-filter_complex", ";".join(fparts),
-        "-map", f"[{cur_label}]",
+        "-map", "[vfinal]",
         "-map", "1:a",
         "-c:v", "libx264",
         "-preset", "medium",
         "-crf", "23",
+        "-profile:v", "high",
+        "-level:v", "4.1",
+        "-tag:v", "avc1",
         "-pix_fmt", "yuv420p",
-        "-c:a", "aac",
-        "-b:a", "128k",
+        "-color_range", "tv",
+        "-colorspace", "bt709",
+        "-color_primaries", "bt709",
+        "-color_trc", "bt709",
+        "-bsf:v", "h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
         "-movflags", "+faststart",
-        "-t", f"{timeline['total_sec']:.3f}",
-        str(FINAL_MP4),
+        "-map_metadata", "-1",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-ar", "48000",
+        "-ac", "2",
+        "-t", f"{total_sec:.3f}",
+        str(out_mp4),
     ])
-    run_cmd(cmd, timeout=300)
-    print(f"[Composite] Rendered {FINAL_MP4} ({FINAL_MP4.stat().st_size / (1024*1024):.2f} MB)", flush=True)
-    return FINAL_MP4
+    run_cmd(cmd, timeout=420)
+    print(f"[Composite] Encoded {out_mp4.name} ({out_mp4.stat().st_size / (1024 * 1024):.2f} MB)", flush=True)
+    return out_mp4
 
 
-def extract_qc_frames(mp4_path: Path, total_sec: float) -> list[Path]:
+def prepare_subtitle_overlays(timeline: dict) -> list[dict]:
+    OVERLAYS_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    overlays: list[dict] = []
+    chunks = build_subtitle_chunks(timeline)
+    # Place lower-third subtitles centered around y = 0.85 * 1080 (~15% above bottom to clear QuickTime scrubber)
+    max_bottom = int(round(0.90 * OUT_H))
+    target_center_y = int(round(0.845 * OUT_H))
+    for ch in chunks:
+        png = OVERLAYS_TMP_DIR / f"sub_{ch.index:02d}.png"
+        lines = _wrap_lines(ch.text, max_chars=52, max_lines=2)
+        w, h = _render_subtitle_png(lines, png)
+        x = (OUT_W - w) // 2
+        y = min(max_bottom - h, target_center_y - h // 2)
+        overlays.append({"path": png, "x": x, "y": y, "start": ch.start_sec, "end": ch.end_sec})
+    return overlays
+
+
+def extract_qc_frames(mp4_path: Path, timeline: dict) -> list[Path]:
     ffmpeg = resolve_tool("ffmpeg")
+    if QC_DIR.exists():
+        for old_png in QC_DIR.glob("*.png"):
+            old_png.unlink(missing_ok=True)
     QC_DIR.mkdir(parents=True, exist_ok=True)
-    tail_t = max(1.0, total_sec - 0.50)
+    sc = {s["id"]: s for s in timeline["scenes"]}
     targets = [
         (0.50, QC_DIR / "qc_leadin_0.5s.png"),
-        (min(35.0, max(5.0, total_sec * 0.5)), QC_DIR / "qc_midspeech_35s.png"),
-        (tail_t, QC_DIR / "qc_tailout.png"),
+        (round(sc["s2_nuclear"]["start_sec"] + 8.0, 2), QC_DIR / "qc_bruce_candu.png"),
+        (round(sc["s3_gas"]["start_sec"] + 13.0, 2), QC_DIR / "qc_gas_links.png"),
+        (round(sc["s4_pipeline"]["start_sec"] + 12.0, 2), QC_DIR / "qc_future_bruce_c.png"),
     ]
     out_frames: list[Path] = []
     for ts, out_png in targets:
@@ -1151,47 +1139,66 @@ def extract_qc_frames(mp4_path: Path, total_sec: float) -> list[Path]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render 16:9 Power Scraper Team Walkthrough Video")
-    parser.add_argument("--no-avatar", action="store_true", help="Skip MuseTalk GPU pass for fast layout preview")
+    parser = argparse.ArgumentParser(description="Render 16:9 Retina & QuickTime-safe Power Scraper Team Walkthrough Video")
+    parser.add_argument("--no-avatar", action="store_true", help="Skip MuseTalk avatar pass and export only _no_avatar.mp4")
+    parser.add_argument("--reuse-audio", action="store_true", help="Reuse existing mastered WAV & timeline.json if present")
+    parser.add_argument("--reuse-avatar", action="store_true", help="Reuse existing tmp/avatar_speech.mp4 if present")
     args = parser.parse_args()
 
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     pin = read_pin_from_env()
 
-    # Stage 1: Playwright 6-scene 16:9 live capture
-    scene_paths = capture_live_scenes(pin)
+    # Stage 1: Sequential Qwen3-TTS on cuda:1 + 48kHz EBU R128 audio mastering
+    tl_path = TMP_DIR / "timeline.json"
+    if args.reuse_audio and tl_path.exists() and (TMP_DIR / "master_audio.wav").exists() and (TMP_DIR / "speech_audio.wav").exists():
+        timeline = json.loads(tl_path.read_text(encoding="utf-8"))
+        print(f"[Audio] Reused {timeline['total_sec']:.2f}s timeline from {tl_path.name}", flush=True)
+    else:
+        raw_wavs = synthesize_scenes_tts()
+        timeline = master_audio_and_timeline(raw_wavs)
 
-    # Stage A: Sequential TTS on cuda:1 + mastering
-    raw_wavs = synthesize_scenes_tts()
-    timeline = master_audio_and_timeline(raw_wavs)
+    # Stage 2: Continuous Retina 2x live Playwright capture driven by mastered timeline
+    capture_meta = capture_live_walkthrough_video(pin, timeline)
+    (TMP_DIR / "capture_meta.json").write_text(json.dumps(capture_meta, indent=2), encoding="utf-8")
 
-    # Stage B: Sequential MuseTalk on cuda:1 over active speech window
+    # Stage 3: Prepare QuickTime-safe subtitles + Sequential MuseTalk avatar (if enabled)
+    overlays = prepare_subtitle_overlays(timeline)
     avatar_mp4: Path | None = None
+    cached_av = TMP_DIR / "avatar_speech.mp4"
     if not args.no_avatar:
-        avatar_mp4 = render_musetalk_speech(Path(timeline["speech_wav"]), TMP_DIR / "avatar_speech.mp4")
+        if args.reuse_avatar and cached_av.exists() and cached_av.stat().st_size > 0:
+            avatar_mp4 = cached_av
+            print(f"[MuseTalk] Reused {cached_av.name}", flush=True)
+        else:
+            avatar_mp4 = render_musetalk_speech(Path(timeline["speech_wav"]), cached_av)
 
-    # Stage C: Composite & Export 1920x1080 email-ready H.264 MP4
-    final_mp4 = composite_walkthrough(scene_paths, timeline, avatar_mp4)
-    qc_frames = extract_qc_frames(final_mp4, timeline["total_sec"])
+    # Stage 4: Export QuickTime-safe BT.709 H.264 MP4s
+    exported: list[Path] = []
+    no_av_out = encode_variant(capture_meta, timeline, overlays, None, FINAL_NO_AVATAR_MP4)
+    exported.append(no_av_out)
+    if avatar_mp4 is not None:
+        av_out = encode_variant(capture_meta, timeline, overlays, avatar_mp4, FINAL_AVATAR_MP4)
+        exported.append(av_out)
 
-    ffprobe = resolve_tool("ffprobe")
-    probe = run_cmd([
-        ffprobe, "-v", "error",
-        "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height",
-        "-of", "json", str(final_mp4),
-    ])
-    meta = json.loads(probe.stdout)
-    dur = float(meta["format"]["duration"])
-    size_mb = int(meta["format"]["size"]) / (1024 * 1024)
-    streams = meta.get("streams", [])
-    v_stream = next(s for s in streams if s["codec_type"] == "video")
-    a_stream = next(s for s in streams if s["codec_type"] == "audio")
+    qc_frames = extract_qc_frames(exported[-1], timeline)
+    for mp4 in exported:
+        meta = probe_video_info(mp4)
+        dur = float(meta["format"]["duration"])
+        size_mb = int(meta["format"]["size"]) / (1024 * 1024)
+        vs = next(s for s in meta["streams"] if s["codec_type"] == "video")
+        a_s = next(s for s in meta["streams"] if s["codec_type"] == "audio")
+        print(
+            f"EXPORT={mp4.name} | size={size_mb:.2f}MB | dur={dur:.2f}s | "
+            f"{vs['width']}x{vs['height']} {vs['codec_name']}({vs.get('codec_tag_string')}) "
+            f"{vs.get('pix_fmt')}/{vs.get('color_range')}/{vs.get('color_primaries')}/{vs.get('color_transfer')}/{vs.get('color_space')} | "
+            f"{a_s['codec_name']} {a_s.get('sample_rate')}Hz {a_s.get('channels')}ch",
+            flush=True,
+        )
+
     gpu1 = query_gpu1_vram()
-
-    print(f"FINAL_MP4={final_mp4} | size={size_mb:.2f}MB | dur={dur:.2f}s | {v_stream['width']}x{v_stream['height']} {v_stream['codec_name']}+{a_stream['codec_name']}")
-    print("QC_FRAMES=" + ", ".join(str(p) for p in qc_frames))
-    print(f"GPU1_VRAM_AFTER={gpu1}")
+    print("QC_FRAMES=" + ", ".join(str(p) for p in qc_frames), flush=True)
+    print(f"GPU1_VRAM_AFTER={gpu1}", flush=True)
 
 
 if __name__ == "__main__":
