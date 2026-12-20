@@ -145,6 +145,25 @@
   - Visually inspected `5` QC frames (`qc/security_ai/`) confirming zero lead-in avatar bleed, left-docked AI brief/drawers clearing upper-right avatar sky space, full `Goreway power station` clearance below `#gas-share-pill`, sharp 2x Retina popups, QuickTime scrubber caption clearance, and `GPU1_VRAM_AFTER=(0, 16050)`.
   - *(Note: Live remote D1 `swarm_scores` currently contains `1` seeded corridor [`qc-ny-chpe`], preserved untouched per subsystem isolation rules; seeding `5–6` additional Canadian corridors makes Beat 2 light up even further on a `~2 min` `--reuse-audio --reuse-avatar` re-capture.)*
 
+### Pass 6 — AI Grid Analyst, Auditable Risk Rubric, Fail-Closed D1 Grounding & Area/Capability BLUF (2026-12-19)
+- **Stage 1 & 1B — AI Grid Analyst (`POST /api/ask`, `src/brief.js`, `src/index.js`, `public/index.html`):**
+  - Added `✦ Ask AI` in `#team-topbar` and slide-over `#ask-ai-drawer` querying D1 (`plants`, `substations`, `datacenters`, `transmission_lines`, `future_projects`, `gas_infrastructure`, `telemetry_daily`, `swarm_scores`) via `@cf/zai-org/glm-4.7-flash` (`ASK_JSON_SCHEMA`) with clickable `[id]` map fly-to citations and `Apply Filters`.
+  - Added **`✦ Ask AI Brief`** inside `.facility-actions` on every facility popup (`Satellite` / `Street View` / `Official Site` / `OSM`), computing Haversine spatial proximity (`<= 220 km`), **100% deterministic 5-pillar 100-pt Risk Rubric** (`Baseline`, `Scale & Voltage`, `Baseload / Coupling`, `Redundancy N-1`, `Nearby Critical Load`, `Corridor Swarm Risk`) with itemized **Score Breakdown**, **Outage Impact**, and **Protection Posture**.
+  - Added **Fail-Closed D1 Grounding & Provenance** (`✓ VERIFIED D1 GROUNDED` vs. `⚠ VERIFIED D1 ONLY` fallback if any `[id]` or `MW`/`kV`/`km` number is unverified) plus a separate **Verified D1 Topology & Sources** list (`source` + `updated_at`).
+- **Stage 2 — Area & Capability BLUF (`POST /api/area-bluf`), `Live/Cached` Pill & New-Window `Print BLUF` (Worker Version `d837547e-649c-4351-ae08-5f978b4f9635`):**
+  - Added **`⊞ Area BLUF`** with capability filter (`All`, `Nuclear`, `Gas & Pipelines`, `Hydro`, `HV Substations / Lines`, `Datacenters`, `Future Projects`), interactive **`Draw Box`** rectangle tool (`interactive: false`), 1-click **`Clear Box`** + auto-clear on drawer close, and WCAG single-click **`Brief Current View`** generating a 5-part Commander BLUF (`1. BLUF`, `2. Capacity & Fuel Mix`, `3. Dependencies & Station Risks`, `4. Affected Operators & Regions`, `5. Watch Posture`).
+  - Added **`Live` / `Cached`** pill (`#brief-cache-pill`) on `#grid-brief-card` and updated **`Print BLUF`** / **`Print`** (`printActiveBluf`) to open a dedicated printable window (`window.open` with `.html` download fallback) so the main `pierrepowerscraper.ca` map tab stays intact.
+  - Verified live in headless Playwright (`1440x900`) across `Williston 500 kV Substation`, `Pickering`, `Brief Current View`, `Draw Box` (`nuclear` + `Clear Box`), and popup `Print BLUF` (`0` `pageerror`s, `0` post-unlock `console.error`s).
+
+- **Stage 3 — Filtered Asset Export (`CSV / GeoJSON`) & Export `Draw Box` (2026-12-20, Worker Version `e81fc2a2-a783-4bf7-ba26-3c7740e50180`):**
+  - Replaced the single raw JSON dump with `#export-popover` above/below `📥 Export`, offering **Scope** (`All Filtered Map`, `Current View Only`, `Drawn Box Only`), **Asset Type** (`All Active Types`, `Power Plants`, `Substations`, `Datacenters`, `HV Transmission Lines`, `Gas Pipelines`, `Future Projects`), live asset count preview, **`Download CSV`** (RFC-4180 escaped with `unit_count`, `owners`, `tickers`, `statutory_status`, `regulator_name`, `source`, `updated_at`), **`Download GeoJSON`** (`FeatureCollection`), and **`Full JSON Snapshot`**.
+  - Added **`Draw Box`** (`#export-draw-box-btn`) and **`Clear Box`** (`#export-clear-box-btn`) directly inside `#export-popover` (auto-syncing with `Drawn Box Only` without triggering unnecessary AI calls) plus quick **`CSV`** / **`GeoJSON`** buttons inside the Area BLUF bar.
+- **Stage 4 — Flat Tactical Console Polish, Unified 2-Row Top Header & On-Demand `IESO BLUF` (2026-12-20, Worker Version `af8f99d5-19a8-4776-97a0-62d0b5ede37f`):**
+  - Anchored `#filter-drawer` flush top-to-bottom on the left (`336px` wide, `100vh`, `border-radius: 0`) and docked `#map-legend` inside `#filter-drawer` below `↺ Reset All Filters & View`.
+  - Consolidated the top command bar (`#team-topbar` with prominent `#ask-ai-btn`, `⊞ Area BLUF`, `↺ Reset`, `📥 Export`, `🔒 Lock`, `● LIVE`) and corridor strip (`#pierre-floating-dock` with all 7 corridors + **`📊 IESO BLUF`** live MW toggle pill) into a unified 2-row top header, freeing the entire bottom and right side of the map.
+  - Set `#grid-brief-card` (`336px` flush right panel) to start hidden on load and toggle on demand via `#ieso-bluf-dock-btn`.
+  - Verified live across `1440x900` and `1920x1080` in headless Playwright (`0` `pageerror`s, `0` post-unlock `console.error`s).
+
 ## Optional Next Ideas
 - Selected asset detail card/drawer when clicking a plant, HV line, or pipeline
 - MW capacity density heatmap toggle for high-level grid bottleneck analysis

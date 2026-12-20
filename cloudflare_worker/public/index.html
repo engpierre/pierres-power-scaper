@@ -2723,7 +2723,476 @@ svg.leaflet-image-layer.leaflet-interactive path {
     .legend-row:focus-visible,
     .fp-cat-chip:focus-visible,
     .fp-card:focus-visible,
-    .intel-close-btn:focus-visible {
+    .intel-close-btn:focus-visible,
+    .ask-ai-btn:focus-visible,
+    .ask-ai-chip:focus-visible,
+    .ask-ai-cite-btn:focus-visible,
+    .ask-ai-apply-btn:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .ask-ai-trigger {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(14, 116, 144, 0.32);
+      color: #e0f2fe;
+    }
+    .ask-ai-drawer {
+      z-index: 8560;
+    }
+    .ask-ai-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .ask-ai-form {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .ask-ai-input {
+      flex: 1;
+      min-width: 0;
+      min-block-size: 34px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      background: rgba(2, 6, 23, 0.85);
+      color: #f8fafc;
+      font: inherit;
+      font-size: 12.5px;
+    }
+    .ask-ai-input::placeholder { color: #94a3b8; }
+    .ask-ai-btn {
+      min-block-size: 34px;
+      min-inline-size: 56px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #38bdf8;
+      background: #0284c7;
+      color: #ffffff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ask-ai-btn:disabled { opacity: 0.6; cursor: wait; }
+    .ask-ai-samples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ask-ai-chip {
+      min-block-size: 28px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(30, 41, 59, 0.78);
+      color: #cbd5e1;
+      font: inherit;
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .ask-ai-chip:hover { border-color: #38bdf8; color: #ffffff; }
+    .ask-ai-status { font-size: 12px; color: #94a3b8; min-height: 16px; }
+    .ask-ai-status.error { color: #fca5a5; }
+    .ask-ai-result {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .ask-ai-result[hidden] { display: none; }
+    .ask-ai-answer {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #f1f5f9;
+      margin: 0;
+    }
+    .ask-ai-inline-cite {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      margin: 0 2px;
+      border-radius: 4px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(2, 132, 199, 0.25);
+      color: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ask-ai-inline-cite:hover { background: rgba(2, 132, 199, 0.5); color: #ffffff; }
+    .ask-ai-cites {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .ask-ai-cite-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-block-size: 32px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.85);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .ask-ai-cite-btn:hover { border-color: #38bdf8; background: rgba(30, 41, 59, 0.95); }
+    .ask-ai-cite-sub { font-size: 10.5px; color: #94a3b8; }
+    .ask-ai-apply-btn {
+      align-self: flex-start;
+      min-block-size: 30px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #34d399;
+      background: rgba(16, 185, 129, 0.2);
+      color: #a7f3d0;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ask-ai-apply-btn:hover { background: rgba(16, 185, 129, 0.35); color: #ffffff; }
+    .facility-act-ai {
+      grid-column: 1 / -1;
+      border-color: rgba(56, 189, 248, 0.55) !important;
+      background: rgba(14, 116, 144, 0.28) !important;
+      color: #e0f2fe !important;
+      font-weight: 700 !important;
+      cursor: pointer;
+    }
+    .facility-act-ai:hover {
+      background: rgba(2, 132, 199, 0.45) !important;
+      color: #ffffff !important;
+    }
+    .ask-ai-brief-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .ask-ai-risk-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ask-ai-risk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .ask-ai-risk-badge.low { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .ask-ai-risk-badge.moderate { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .ask-ai-risk-badge.high { background: rgba(249, 115, 22, 0.22); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.5); }
+    .ask-ai-risk-badge.critical { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
+    .ask-ai-brief-sec-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #7dd3fc;
+      margin-bottom: 2px;
+    }
+    .ask-ai-brief-text {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #e2e8f0;
+      margin: 0;
+    }
+    .ask-ai-brief-list {
+      margin: 2px 0 0 16px;
+      padding: 0;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .ask-ai-breakdown {
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      padding-top: 6px;
+    }
+    .ask-ai-breakdown summary {
+      cursor: pointer;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #94a3b8;
+      user-select: none;
+    }
+    .ask-ai-breakdown summary:hover { color: #e2e8f0; }
+    .ask-ai-bd-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .ask-ai-bd-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .ask-ai-bd-pts {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: #7dd3fc;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .ask-ai-prov-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
+    .ask-ai-verify-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      font-size: 10px;
+    }
+    .ask-ai-verify-pill.pass {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+    .ask-ai-verify-pill.fallback {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fcd34d;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+    }
+    .ask-ai-verified-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.85);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+    }
+    .ask-ai-ev-row {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 11px;
+      color: #e2e8f0;
+      text-align: left;
+      cursor: pointer;
+    }
+    .ask-ai-ev-row:hover { border-color: #38bdf8; }
+    .ask-ai-ev-meta { font-size: 10px; color: #94a3b8; }
+    .brief-cache-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .brief-cache-pill.live {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+    .brief-cache-pill.cached {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fcd34d;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+    }
+    .area-bluf-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .area-bluf-select {
+      flex: 1;
+      min-width: 120px;
+      min-block-size: 30px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(2, 6, 23, 0.9);
+      color: #f8fafc;
+      font: inherit;
+      font-size: 11.5px;
+    }
+    .area-bluf-btn {
+      min-block-size: 30px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(14, 116, 144, 0.28);
+      color: #e0f2fe;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .area-bluf-btn:hover { background: rgba(2, 132, 199, 0.45); color: #ffffff; }
+    .area-bluf-btn.drawing {
+      border-color: #fde047;
+      background: rgba(245, 158, 11, 0.3);
+      color: #fef08a;
+    }
+    .bluf-5-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .bluf-print-btn {
+      min-block-size: 28px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bluf-print-btn:hover { border-color: #38bdf8; color: #ffffff; }
+    @media print {
+      body, html { background: #ffffff !important; color: #0f172a !important; height: auto !important; overflow: visible !important; }
+      #map, .team-topbar, .map-pan-controls, .map-legend, #filter-drawer, #intel-side-drawer, #pin-overlay, .ask-ai-form, .ask-ai-samples, .area-bluf-bar, .bluf-print-btn, #brief-refresh-btn, .intel-close-btn, #gas-share-pill { display: none !important; }
+      #ask-ai-drawer:not([hidden]), #grid-brief-card:not([hidden]) {
+        position: static !important;
+        width: 100% !important;
+        max-height: none !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        margin: 0 0 12px 0 !important;
+        overflow: visible !important;
+      }
+      #ask-ai-drawer * , #grid-brief-card * { color: #0f172a !important; background: transparent !important; border-color: #cbd5e1 !important; }
+    }
+    .export-popover {
+      position: fixed;
+      bottom: 74px;
+      right: 16px;
+      width: min(320px, calc(100vw - 32px));
+      z-index: 8750;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .export-popover[hidden] { display: none; }
+    .export-pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .export-pop-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .export-pop-select {
+      min-block-size: 30px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(2, 6, 23, 0.9);
+      color: #f8fafc;
+      font: inherit;
+      font-size: 11.5px;
+    }
+    .export-pop-count {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #6ee7b7;
+      font-variant-numeric: tabular-nums;
+    }
+    .export-pop-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .export-pop-btn {
+      min-block-size: 32px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(14, 116, 144, 0.32);
+      color: #e0f2fe;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .export-pop-btn:hover { background: rgba(2, 132, 199, 0.5); color: #ffffff; }
+    .export-pop-btn.sec {
+      grid-column: 1 / -1;
+      border-color: rgba(148, 163, 184, 0.38);
+      background: rgba(30, 41, 59, 0.8);
+      color: #cbd5e1;
+    }
+    .export-pop-btn:focus-visible,
+    .export-pop-select:focus-visible {
       outline: 2px solid #38bdf8;
       outline-offset: 2px;
     }
@@ -3392,6 +3861,171 @@ svg.leaflet-image-layer.leaflet-interactive path {
       }
     }
 
+    /* === Stage 4: Flat Tactical Console Polish === */
+    #filter-drawer,
+    #team-topbar,
+    #grid-brief-card,
+    #ask-ai-drawer,
+    #intel-side-drawer,
+    #export-popover,
+    #pierre-floating-dock,
+    .map-legend {
+      background: rgba(11, 17, 26, 0.96) !important;
+      border: 1px solid rgba(148, 163, 184, 0.2) !important;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.68) !important;
+      border-radius: 8px !important;
+    }
+    #team-topbar {
+      top: 10px;
+      padding: 4px 6px;
+      gap: 6px;
+    }
+    #pierre-floating-dock {
+      bottom: 12px;
+      padding: 5px 10px;
+      gap: 8px;
+    }
+    .preset-pill,
+    .pierre-pill,
+    .dock-action-btn,
+    .pierre-export-btn,
+    .layer-btn,
+    .volt-pill,
+    .mw-pill,
+    .brief-refresh-btn,
+    .bluf-print-btn,
+    .area-bluf-btn,
+    .ask-ai-btn,
+    .export-pop-btn {
+      border-radius: 6px !important;
+    }
+    .stat-val,
+    .brief-kpi-val,
+    .pierre-pill,
+    .export-pop-count,
+    .ask-ai-risk-badge,
+    .ask-ai-bd-pts {
+      font-variant-numeric: tabular-nums;
+    }
+    .drawer-header { padding: 10px 12px; }
+    .stats-grid { gap: 6px; padding: 8px 12px; }
+    .stat-card { padding: 7px 8px; border-radius: 6px; background: rgba(17, 24, 39, 0.9); border: 1px solid rgba(148, 163, 184, 0.16); }
+    .grid-brief-body { padding: 8px 10px; gap: 7px; }
+    .brief-kpi-box { padding: 6px 8px; border-radius: 6px; background: rgba(17, 24, 39, 0.9); }
+    @media (min-width: 1025px) {
+      #filter-drawer {
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: 336px !important;
+        height: 100vh !important;
+        max-height: 100vh !important;
+        border-radius: 0 !important;
+        border-top: 0 !important;
+        border-left: 0 !important;
+        border-bottom: 0 !important;
+        border-right: 1px solid rgba(148, 163, 184, 0.22) !important;
+        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.55) !important;
+      }
+      body:has(#filter-drawer.force-open) #team-topbar,
+      body:has(#filter-drawer:popover-open) #team-topbar {
+        left: 344px !important;
+        right: 8px !important;
+        transform: none !important;
+        max-width: none !important;
+        top: 6px !important;
+        justify-content: space-between;
+      }
+      body:has(#filter-drawer.force-open) #pierre-floating-dock,
+      body:has(#filter-drawer:popover-open) #pierre-floating-dock {
+        left: 344px !important;
+        right: 8px !important;
+        top: 48px !important;
+        bottom: auto !important;
+        transform: none !important;
+        max-width: none !important;
+      }
+      #team-topbar {
+        left: 8px;
+        right: 8px;
+        transform: none;
+        max-width: none;
+        top: 6px;
+        justify-content: space-between;
+      }
+      #pierre-floating-dock {
+        left: 8px;
+        right: 8px;
+        top: 48px;
+        bottom: auto;
+        transform: none;
+        max-width: none;
+      }
+      .grid-brief-card,
+      .intel-side-drawer,
+      .ask-ai-drawer {
+        top: 96px !important;
+        max-height: calc(100vh - 112px) !important;
+      }
+      .leaflet-top { top: 90px !important; }
+      .export-popover {
+        top: 52px !important;
+        bottom: auto !important;
+        right: 84px !important;
+      }
+      #team-topbar .global-search-wrap {
+        flex: 1 1 200px;
+        min-width: 170px;
+        max-width: 340px;
+      }
+      #team-topbar .global-search-input { width: 100%; }
+      #team-topbar .dock-pinned-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      #ask-ai-btn {
+        background: #0369a1 !important;
+        border-color: #38bdf8 !important;
+        color: #ffffff !important;
+        min-block-size: 32px !important;
+        padding: 5px 14px !important;
+        font-size: 12.5px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.02em;
+      }
+      #ask-ai-btn:hover {
+        background: #0284c7 !important;
+        border-color: #bae6fd !important;
+      }
+      #grid-brief-card {
+        right: 0 !important;
+        top: 94px !important;
+        bottom: 22px !important;
+        width: 336px !important;
+        max-height: none !important;
+        border-radius: 8px 0 0 0 !important;
+        border-right: 0 !important;
+      }
+      .intel-side-drawer,
+      .ask-ai-drawer {
+        right: 12px !important;
+      }
+      body:has(#grid-brief-card:not([hidden])) .intel-side-drawer,
+      body:has(#grid-brief-card:not([hidden])) .ask-ai-drawer {
+        right: 344px !important;
+      }
+    }
+    #filter-drawer .map-legend {
+      position: static !important;
+      width: 100% !important;
+      max-width: none !important;
+      margin-top: 8px !important;
+      background: rgba(17, 24, 39, 0.9) !important;
+      box-shadow: none !important;
+    }
+
   </style>
 </head>
 <body>
@@ -3450,6 +4084,24 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <span id="global-search-kbd" class="global-search-kbd" aria-hidden="true">Ctrl+K</span>
       <div id="hud-global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div>
     </div>
+    <button type="button" id="ask-ai-btn" class="preset-pill ask-ai-trigger" aria-expanded="false" aria-controls="ask-ai-drawer" onclick="toggleAskAiDrawer()">✦ Ask AI</button>
+    <button type="button" id="area-bluf-btn" class="preset-pill ask-ai-trigger" aria-expanded="false" aria-controls="ask-ai-drawer" onclick="openAreaBlufPanel()">⊞ Area BLUF</button>
+    <div class="dock-pinned-actions">
+      <button type="button" id="pierre-reset-btn" class="dock-action-btn" onclick="resetViewAndFilters()" title="Reset map camera and all filters">↺ Reset</button>
+      <button type="button" id="pierre-export-btn" class="pierre-export-btn" aria-expanded="false" aria-controls="export-popover" onclick="toggleExportPopover()" title="Export filtered assets as CSV, GeoJSON, or full JSON">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>📥 Export</span>
+      </button>
+      <button type="button" class="dock-action-btn" onclick="lockHUD()" title="Lock Screen">🔒 Lock</button>
+      <div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--emerald); font-weight: 700; padding: 2px 4px; white-space: nowrap;">
+        <span class="pierre-status-dot" aria-hidden="true"></span>
+        <span>LIVE</span>
+      </div>
+    </div>
   </header>
   <div id="gas-share-pill" class="gas-share-pill" hidden></div>
   <!-- Interactive Map Landmark & Accessible Pan Controls -->
@@ -3466,12 +4118,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="grid-brief-head">
         <button type="button" id="grid-brief-toggle-btn" class="grid-brief-toggle" aria-expanded="true" aria-controls="grid-brief-body" onclick="toggleGridBrief()">
           <span class="grid-brief-badge">
-            <span>IESO Live + AI Brief</span>
+            <span>IESO Live + BLUF Brief</span>
             <span id="brief-asof-badge" class="brief-asof-badge">As of --</span>
+            <span id="brief-cache-pill" class="brief-cache-pill live">Live</span>
             <span id="grid-brief-stale-badge" class="grid-brief-stale" hidden>Fallback Brief</span>
           </span>
           <span id="grid-brief-arrow" aria-hidden="true">&#9662;</span>
         </button>
+        <button type="button" id="brief-print-btn" class="bluf-print-btn" onclick="printActiveBluf('daily')" aria-label="Print daily grid brief">Print</button>
         <button type="button" id="brief-refresh-btn" class="brief-refresh-btn" onclick="refreshLiveBrief()" aria-label="Refresh live telemetry and daily brief">↻ Refresh</button>
       </div>
       <div id="grid-brief-body" class="grid-brief-body">
@@ -3496,9 +4150,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
         <div class="brief-interties" id="brief-interties-grid"></div>
         <div id="brief-ai-section">
           <p class="brief-headline" id="brief-headline"></p>
-          <div class="brief-row"><span class="brief-row-lbl">Demand Signal</span><span id="brief-demand-signal"></span></div>
+          <div class="brief-row"><span class="brief-row-lbl">BLUF / Demand Signal</span><span id="brief-demand-signal"></span></div>
           <div class="brief-row"><span class="brief-row-lbl">Intertie Corridor Watch</span><span id="brief-intertie-watch"></span></div>
-          <div class="brief-row"><span class="brief-row-lbl">Infrastructure Note</span><span id="brief-infra-note"></span></div>
+          <div class="brief-row"><span class="brief-row-lbl">Infrastructure &amp; Posture</span><span id="brief-infra-note"></span></div>
         </div>
         <div class="brief-footer">
           <span id="brief-synced-footer">Synced --</span>
@@ -3514,25 +4168,40 @@ svg.leaflet-image-layer.leaflet-interactive path {
       </div>
       <div id="intel-drawer-body" class="intel-drawer-body"></div>
     </aside>
-    <section id="map-legend" class="map-legend" aria-label="Interactive map legend">
-      <button type="button" id="legend-toggle-btn" class="legend-toggle-btn" aria-expanded="true" aria-controls="legend-body" onclick="toggleLegend()">
-        <span>Map Legend (Click to Toggle)</span>
-        <span id="legend-arrow" aria-hidden="true">&#9662;</span>
-      </button>
-      <div id="legend-body" class="legend-body">
-        <div class="legend-group-title">Lines &amp; Corridors</div>
-        <button type="button" class="legend-row" data-legend-key="lines" aria-pressed="true" onclick="handleLegendClick('lines', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#bae6fd;"></span></span><span>765 / 735 / 500 kV HV Spine</span></button>
-        <button type="button" class="legend-row" data-legend-key="hvdc" aria-pressed="true" onclick="handleLegendClick('hvdc', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#e879f9; border-top-style:dashed;"></span></span><span>HVDC Intertie</span></button>
-        <button type="button" class="legend-row" data-legend-key="tcMainline" aria-pressed="false" onclick="handleLegendClick('tcMainline', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#f59e0b;"></span></span><span>TC Canadian Mainline (14,123 km)</span></button>
-        <button type="button" class="legend-row" data-legend-key="enbridge" aria-pressed="false" onclick="handleLegendClick('enbridge', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#10b981; border-top-style:dashed;"></span></span><span>Enbridge Gas Corridors</span></button>
-        <button type="button" class="legend-row" data-legend-key="futureProjects" aria-pressed="false" onclick="handleLegendClick('futureProjects', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#fb7185; border-top-style:dashed;"></span></span><span>Future Projects (2027–2032)</span></button>
-        <div class="legend-group-title">Assets</div>
-        <button type="button" class="legend-row" data-legend-key="gas" aria-pressed="true" onclick="handleLegendClick('gas', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#f97316;"></span></span><span>Gas Plant (Orange)</span></button>
-        <button type="button" class="legend-row" data-legend-key="hydroNuclear" aria-pressed="true" onclick="handleLegendClick('hydroNuclear', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#06b6d4;"></span></span><span>Hydro / <span style="color:#c084fc;">Nuclear</span> Plant</span></button>
-        <button type="button" class="legend-row" data-legend-key="substations" aria-pressed="true" onclick="handleLegendClick('substations', this)"><span class="legend-swatch"><span class="legend-diamond"></span></span><span>Bulk Substation</span></button>
-        <button type="button" class="legend-row" data-legend-key="datacenters" aria-pressed="true" onclick="handleLegendClick('datacenters', this)"><span class="legend-swatch" aria-hidden="true">🖥️</span><span>Hyperscale Datacenter</span></button>
+    <aside id="ask-ai-drawer" class="intel-side-drawer ask-ai-drawer" aria-label="AI Grid Analyst" hidden>
+      <div class="intel-drawer-head">
+        <h2 class="intel-drawer-title">AI Grid Analyst</h2>
+        <button type="button" class="intel-close-btn" aria-label="Close AI Grid Analyst" onclick="closeAskAiDrawer()">✕ Close</button>
       </div>
-    </section>
+      <div class="ask-ai-body">
+        <form id="ask-ai-form" class="ask-ai-form" onsubmit="submitAskAiQuery(event)">
+          <label for="ask-ai-input" class="visually-hidden">Ask a question about grid plants, future projects, or gas corridors</label>
+          <input type="text" id="ask-ai-input" class="ask-ai-input" maxlength="300" placeholder="Ask about plants, future projects, gas links..." autocomplete="off" />
+          <button type="submit" id="ask-ai-submit" class="ask-ai-btn">Ask</button>
+        </form>
+        <div class="ask-ai-samples" aria-label="Sample grid questions">
+          <button type="button" class="ask-ai-chip" onclick="runSampleAskQuery('Which nuclear refurbishments or future projects are in Ontario?')">Ontario nuclear &amp; future</button>
+          <button type="button" class="ask-ai-chip" onclick="runSampleAskQuery('What TC Canadian Mainline or Enbridge gas corridors are tracked?')">TC &amp; Enbridge gas</button>
+        </div>
+        <div id="area-bluf-bar" class="area-bluf-bar" role="group" aria-label="Area and capability BLUF controls">
+          <label for="area-bluf-capability" class="visually-hidden">Capability filter for Area BLUF</label>
+          <select id="area-bluf-capability" class="area-bluf-select">
+            <option value="all">All Capabilities</option>
+            <option value="nuclear">Nuclear</option>
+            <option value="gas">Gas &amp; Pipelines</option>
+            <option value="hydro">Hydro</option>
+            <option value="grid">HV Substations / Lines</option>
+            <option value="datacenters">Datacenters</option>
+            <option value="future">Future Projects</option>
+          </select>
+          <button type="button" id="area-draw-box-btn" class="area-bluf-btn" aria-pressed="false" onclick="toggleAreaBoxDraw()">Draw Box</button>
+          <button type="button" id="area-clear-box-btn" class="area-bluf-btn" onclick="clearAreaBox()" hidden>Clear Box</button>
+          <button type="button" id="area-view-bluf-btn" class="area-bluf-btn" onclick="runAreaBlufFromViewport()">Brief Current View</button>
+        </div>
+        <div id="ask-ai-status" class="ask-ai-status" role="status" aria-live="polite">Grounded in D1 plants, future projects, gas &amp; IESO telemetry.</div>
+        <div id="ask-ai-result" class="ask-ai-result" hidden></div>
+      </div>
+    </aside>
   </main>
 
   <!-- Drawer Toggle Button (Visible when drawer is closed) -->
@@ -3792,6 +4461,25 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button type="button" onclick="resetViewAndFilters()" style="width:100%; min-block-size:34px; background:rgba(30,41,59,0.85); border:1px solid var(--control-border); color:#e2e8f0; border-radius:8px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer; margin-top:4px;">
         ↺ Reset All Filters &amp; View
       </button>
+      <section id="map-legend" class="map-legend" aria-label="Interactive map legend">
+        <button type="button" id="legend-toggle-btn" class="legend-toggle-btn" aria-expanded="true" aria-controls="legend-body" onclick="toggleLegend()">
+          <span>Map Legend (Click to Toggle)</span>
+          <span id="legend-arrow" aria-hidden="true">&#9662;</span>
+        </button>
+        <div id="legend-body" class="legend-body">
+          <div class="legend-group-title">Lines &amp; Corridors</div>
+          <button type="button" class="legend-row" data-legend-key="lines" aria-pressed="true" onclick="handleLegendClick('lines', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#bae6fd;"></span></span><span>765 / 735 / 500 kV HV Spine</span></button>
+          <button type="button" class="legend-row" data-legend-key="hvdc" aria-pressed="true" onclick="handleLegendClick('hvdc', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#e879f9; border-top-style:dashed;"></span></span><span>HVDC Intertie</span></button>
+          <button type="button" class="legend-row" data-legend-key="tcMainline" aria-pressed="false" onclick="handleLegendClick('tcMainline', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#f59e0b;"></span></span><span>TC Canadian Mainline (14,123 km)</span></button>
+          <button type="button" class="legend-row" data-legend-key="enbridge" aria-pressed="false" onclick="handleLegendClick('enbridge', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#10b981; border-top-style:dashed;"></span></span><span>Enbridge Gas Corridors</span></button>
+          <button type="button" class="legend-row" data-legend-key="futureProjects" aria-pressed="false" onclick="handleLegendClick('futureProjects', this)"><span class="legend-swatch"><span class="legend-line" style="border-color:#fb7185; border-top-style:dashed;"></span></span><span>Future Projects (2027–2032)</span></button>
+          <div class="legend-group-title">Assets</div>
+          <button type="button" class="legend-row" data-legend-key="gas" aria-pressed="true" onclick="handleLegendClick('gas', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#f97316;"></span></span><span>Gas Plant (Orange)</span></button>
+          <button type="button" class="legend-row" data-legend-key="hydroNuclear" aria-pressed="true" onclick="handleLegendClick('hydroNuclear', this)"><span class="legend-swatch"><span class="legend-dot" style="background:#06b6d4;"></span></span><span>Hydro / <span style="color:#c084fc;">Nuclear</span> Plant</span></button>
+          <button type="button" class="legend-row" data-legend-key="substations" aria-pressed="true" onclick="handleLegendClick('substations', this)"><span class="legend-swatch"><span class="legend-diamond"></span></span><span>Bulk Substation</span></button>
+          <button type="button" class="legend-row" data-legend-key="datacenters" aria-pressed="true" onclick="handleLegendClick('datacenters', this)"><span class="legend-swatch" aria-hidden="true">🖥️</span><span>Hyperscale Datacenter</span></button>
+        </div>
+      </section>
     </div>
   </aside>
 
@@ -3845,25 +4533,48 @@ svg.leaflet-image-layer.leaflet-interactive path {
         </div>
         <button type="button" class="dock-arrow-btn" id="dock-scroll-right" aria-label="Scroll corridors right" onclick="scrollCorridors(180)">&rsaquo;</button>
       </div>
-
-      <div class="dock-pinned-actions">
-        <button type="button" id="pierre-reset-btn" class="dock-action-btn" onclick="resetViewAndFilters()" title="Reset map camera and all filters">↺ Reset</button>
-        <button type="button" id="pierre-export-btn" class="pierre-export-btn" onclick="exportSnapshot()" title="Export Vector Snapshot to local JSON file">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>📥 Export</span>
-        </button>
-        <button type="button" class="dock-action-btn" onclick="lockHUD()" title="Lock Screen">🔒 Lock</button>
-        <div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--emerald); font-weight: 700; padding: 2px 4px; white-space: nowrap;">
-          <span class="pierre-status-dot" aria-hidden="true"></span>
-          <span>LIVE</span>
-        </div>
-      </div>
+      <button type="button" id="ieso-bluf-dock-btn" class="pierre-pill" style="flex-shrink:0;" aria-expanded="false" aria-controls="grid-brief-card" onclick="toggleIesoBriefPanel()" title="Open or close IESO Live + BLUF Brief">
+        <span>📊 IESO BLUF</span>
+        <span class="pill-tag" id="ieso-bluf-dock-tag">BRIEF</span>
+      </button>
     </div>
   </nav>
+  <div id="export-popover" class="export-popover" role="dialog" aria-label="Filtered Asset Export" hidden>
+    <div class="export-pop-head">
+      <span>Filtered Asset Export</span>
+      <button type="button" class="intel-close-btn" aria-label="Close export menu" onclick="closeExportPopover()">✕</button>
+    </div>
+    <label class="export-pop-field">
+      <span>Scope</span>
+      <select id="export-scope-select" class="export-pop-select" onchange="updateExportCountPreview()">
+        <option value="filtered_map">All Filtered Map</option>
+        <option value="viewport">Current View Only</option>
+        <option value="drawn_box">Drawn Box Only</option>
+      </select>
+    </label>
+    <div style="display:flex; gap:6px;">
+      <button type="button" id="export-draw-box-btn" class="area-bluf-btn" style="flex:1;" aria-pressed="false" onclick="toggleAreaBoxDraw('export')">Draw Box</button>
+      <button type="button" id="export-clear-box-btn" class="area-bluf-btn" onclick="clearAreaBox()" hidden>Clear Box</button>
+    </div>
+    <label class="export-pop-field">
+      <span>Asset Type</span>
+      <select id="export-type-select" class="export-pop-select" onchange="updateExportCountPreview()">
+        <option value="all">All Active Types</option>
+        <option value="plant">Power Plants</option>
+        <option value="sub">Substations</option>
+        <option value="dc">Datacenters</option>
+        <option value="line">HV Transmission Lines</option>
+        <option value="gas">Gas Pipelines (TC &amp; Enbridge)</option>
+        <option value="future">Future Projects</option>
+      </select>
+    </label>
+    <div id="export-count-preview" class="export-pop-count" role="status" aria-live="polite">0 assets ready</div>
+    <div class="export-pop-actions">
+      <button type="button" id="export-csv-btn" class="export-pop-btn" onclick="exportFilteredData('csv')">Download CSV</button>
+      <button type="button" id="export-geojson-btn" class="export-pop-btn" onclick="exportFilteredData('geojson')">Download GeoJSON</button>
+      <button type="button" id="export-json-btn" class="export-pop-btn sec" onclick="exportSnapshot(); closeExportPopover();">Full JSON Snapshot</button>
+    </div>
+  </div>
 
   <script>
 /* @preserve
@@ -4016,12 +4727,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
       const officialUrl = getOfficialSiteUrl(asset);
       const officialLabel = asset?.source_url ? 'Official Regulatory Record' : 'Official Site';
       const osmUrl = `https://www.openstreetmap.org/?mlat=${latS}&mlon=${lonS}#map=16/${latS}/${lonS}`;
+      const assetId = escHtml(String(asset?.id || ''));
+      const assetName = escHtml(String(asset?.name || 'Selected Facility'));
       return `
         <div class="facility-actions">
           <a class="facility-act-btn" href="${satUrl}" target="_blank" rel="noopener noreferrer">Satellite</a>
           <a class="facility-act-btn" href="${panoUrl}" target="_blank" rel="noopener noreferrer">Street View</a>
           <a class="facility-act-btn" href="${officialUrl}" target="_blank" rel="noopener noreferrer">${officialLabel}</a>
           <a class="facility-act-btn" href="${osmUrl}" target="_blank" rel="noopener noreferrer">OSM</a>
+          <button type="button" class="facility-act-btn facility-act-ai" data-id="${assetId}" data-name="${assetName}" data-lat="${latS}" data-lon="${lonS}" onclick="askAiAboutFacility(this)">✦ Ask AI Brief</button>
         </div>`;
     }
 
@@ -4147,9 +4861,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
       const brief = live.daily_brief;
       const aiSection = document.getElementById('brief-ai-section');
       const staleBadge = document.getElementById('grid-brief-stale-badge');
+      const cachePill = document.getElementById('brief-cache-pill');
       const asofBadge = document.getElementById('brief-asof-badge');
       const obsDate = tel.obs_date || brief?.brief_date || String(live.generated_at || '').slice(0, 10) || '--';
       if (asofBadge) asofBadge.textContent = `As of ${obsDate}`;
+      if (cachePill) {
+        const isCached = Boolean(brief?.stale || brief?.used_fallback || (live.ai_status && String(live.ai_status).startsWith('fallback')));
+        cachePill.textContent = isCached ? 'Cached' : 'Live';
+        cachePill.className = `brief-cache-pill ${isCached ? 'cached' : 'live'}`;
+      }
       if (brief && aiSection) {
         aiSection.hidden = false;
         if (staleBadge) staleBadge.hidden = !brief.stale;
@@ -4168,11 +4888,25 @@ svg.leaflet-image-layer.leaflet-interactive path {
         footerEl.textContent = ts ? `Synced ${ts} UTC` : 'Synced';
       }
 
-      card.hidden = false;
-      if (window.innerWidth <= 1024) {
-        toggleGridBrief(false);
-      } else {
+      const dockTag = document.getElementById('ieso-bluf-dock-tag');
+      if (dockTag && tel.ontario_demand_mw != null) {
+        dockTag.textContent = `${Math.round(Number(tel.ontario_demand_mw)).toLocaleString()} MW`;
+      }
+      if (!card.hidden) {
         toggleGridBrief(true);
+      }
+    }
+
+    function toggleIesoBriefPanel() {
+      const card = document.getElementById('grid-brief-card');
+      const btn = document.getElementById('ieso-bluf-dock-btn');
+      if (!card) return;
+      const opening = card.hidden;
+      card.hidden = !opening;
+      if (opening) toggleGridBrief(true);
+      if (btn) {
+        btn.classList.toggle('active', opening);
+        btn.setAttribute('aria-expanded', String(opening));
       }
     }
 
@@ -6608,9 +7342,933 @@ svg.leaflet-image-layer.leaflet-interactive path {
             input.focus();
             input.select();
           }
+        } else if (e.key === 'Escape') {
+          const askDrawer = document.getElementById('ask-ai-drawer');
+          if (askDrawer && !askDrawer.hidden) {
+            closeAskAiDrawer();
+            document.getElementById('ask-ai-btn')?.focus();
+          }
+          const expPop = document.getElementById('export-popover');
+          if (expPop && !expPop.hidden) {
+            closeExportPopover();
+            document.getElementById('pierre-export-btn')?.focus();
+          }
         }
       });
     })();
+
+    let lastAskSuggestedFilters = null;
+
+    function toggleAskAiDrawer() {
+      const drawer = document.getElementById('ask-ai-drawer');
+      if (!drawer) return;
+      if (drawer.hidden) {
+        closeIntelDrawer();
+        drawer.hidden = false;
+        document.getElementById('ask-ai-btn')?.setAttribute('aria-expanded', 'true');
+        setTimeout(() => document.getElementById('ask-ai-input')?.focus(), 40);
+      } else {
+        closeAskAiDrawer();
+      }
+    }
+
+    function closeAskAiDrawer() {
+      const drawer = document.getElementById('ask-ai-drawer');
+      if (drawer) drawer.hidden = true;
+      document.getElementById('ask-ai-btn')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('area-bluf-btn')?.setAttribute('aria-expanded', 'false');
+      if (typeof stopAreaBoxDraw === 'function' && areaBoxDrawActive) stopAreaBoxDraw();
+      if (typeof clearAreaBox === 'function') clearAreaBox();
+    }
+
+    function runSampleAskQuery(q) {
+      const inputEl = document.getElementById('ask-ai-input');
+      if (inputEl) inputEl.value = q;
+      submitAskAiQuery(null, null);
+    }
+
+    function askAiAboutFacility(btn) {
+      if (!btn) return;
+      const id = btn.getAttribute('data-id') || '';
+      const name = btn.getAttribute('data-name') || 'Selected Facility';
+      const lat = Number(btn.getAttribute('data-lat'));
+      const lon = Number(btn.getAttribute('data-lon'));
+      const drawer = document.getElementById('ask-ai-drawer');
+      if (drawer && drawer.hidden) {
+        closeIntelDrawer();
+        drawer.hidden = false;
+        document.getElementById('ask-ai-btn')?.setAttribute('aria-expanded', 'true');
+      }
+      const q = `Full threat, dependency & outage-impact brief for ${name}`;
+      const inputEl = document.getElementById('ask-ai-input');
+      if (inputEl) inputEl.value = q;
+      submitAskAiQuery(null, {
+        id: id || null,
+        name,
+        lat: Number.isFinite(lat) ? lat : null,
+        lon: Number.isFinite(lon) ? lon : null
+      });
+    }
+
+    function renderAskAnswerWithCitations(answerText, citations) {
+      const citeMap = new Map((citations || []).map((c) => [c.id, c]));
+      const p = document.createElement('p');
+      p.className = 'ask-ai-answer';
+      const parts = String(answerText || '').split(/(\[[A-Za-z0-9_.:-]+\])/g);
+      for (const part of parts) {
+        const m = part.match(/^\[([A-Za-z0-9_.:-]+)\]$/);
+        const cite = m ? citeMap.get(m[1]) : null;
+        if (cite) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ask-ai-inline-cite';
+          btn.textContent = cite.name ? `${cite.name}` : cite.id;
+          btn.title = `Fly to ${cite.name || cite.id}`;
+          btn.onclick = () => focusMapFeature(cite.kind, cite.id, cite.lat, cite.lon);
+          p.appendChild(btn);
+        } else {
+          p.appendChild(document.createTextNode(part));
+        }
+      }
+      return p;
+    }
+
+    function applyAskSuggestedFilters() {
+      if (!lastAskSuggestedFilters) return;
+      if (lastAskSuggestedFilters.preset) {
+        applyQuickViewPreset(lastAskSuggestedFilters.preset);
+      }
+      if (lastAskSuggestedFilters.search) {
+        const searchEl = document.getElementById('hud-global-search');
+        if (searchEl) {
+          searchEl.value = lastAskSuggestedFilters.search;
+          runGlobalSearch(lastAskSuggestedFilters.search);
+        }
+      }
+    }
+
+    async function submitAskAiQuery(evt, focusAsset = null) {
+      if (evt) evt.preventDefault();
+      const inputEl = document.getElementById('ask-ai-input');
+      const submitBtn = document.getElementById('ask-ai-submit');
+      const statusEl = document.getElementById('ask-ai-status');
+      const resultEl = document.getElementById('ask-ai-result');
+      const q = (inputEl?.value || '').trim();
+      if (!q && !focusAsset) {
+        if (statusEl) {
+          statusEl.textContent = 'Enter a question (1–300 characters).';
+          statusEl.classList.add('error');
+        }
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      if (statusEl) {
+        statusEl.textContent = focusAsset
+          ? `Analyzing ${focusAsset.name || focusAsset.id} & nearby grid dependencies...`
+          : 'Querying D1 grid topology & Workers AI...';
+        statusEl.classList.remove('error');
+      }
+      if (resultEl) resultEl.hidden = true;
+
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, focus_asset: focusAsset })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || `HTTP ${res.status}`);
+        }
+        lastAskSuggestedFilters = data.suggested_filters || null;
+        if (statusEl) {
+          statusEl.textContent = `Model: ${data.model_id || 'Workers AI'} • ${(data.citations || []).length} cited`;
+        }
+        if (resultEl) {
+          resultEl.innerHTML = '';
+          if (data.verification || data.verified_evidence?.scope_summary) {
+            const prov = document.createElement('div');
+            prov.className = 'ask-ai-prov-bar';
+            const pill = document.createElement('span');
+            const isPass = data.verification?.passed !== false;
+            pill.className = `ask-ai-verify-pill ${isPass ? 'pass' : 'fallback'}`;
+            pill.textContent = isPass ? '✓ VERIFIED D1 GROUNDED' : '⚠ VERIFIED D1 ONLY';
+            prov.appendChild(pill);
+            if (data.verified_evidence?.scope_summary) {
+              const scopeSpan = document.createElement('span');
+              scopeSpan.textContent = data.verified_evidence.scope_summary;
+              prov.appendChild(scopeSpan);
+            }
+            resultEl.appendChild(prov);
+          }
+          if (data.location_brief) {
+            const lb = data.location_brief;
+            const card = document.createElement('div');
+            card.className = 'ask-ai-brief-card';
+
+            const riskRow = document.createElement('div');
+            riskRow.className = 'ask-ai-risk-row';
+            const riskTitle = document.createElement('span');
+            riskTitle.className = 'ask-ai-brief-sec-title';
+            riskTitle.textContent = 'Station Risk Ratio';
+            const riskBadge = document.createElement('span');
+            const lvl = String(lb.risk_level || 'MODERATE').toLowerCase();
+            riskBadge.className = `ask-ai-risk-badge ${['low', 'moderate', 'high', 'critical'].includes(lvl) ? lvl : 'moderate'}`;
+            riskBadge.textContent = `${lb.risk_score ?? '--'}/100 • ${lb.risk_level || 'MODERATE'}`;
+            riskRow.appendChild(riskTitle);
+            riskRow.appendChild(riskBadge);
+            card.appendChild(riskRow);
+
+            if (lb.risk_rationale) {
+              const rat = document.createElement('p');
+              rat.className = 'ask-ai-brief-text';
+              rat.textContent = lb.risk_rationale;
+              card.appendChild(rat);
+            }
+
+            if (Array.isArray(lb.risk_breakdown) && lb.risk_breakdown.length) {
+              const det = document.createElement('details');
+              det.className = 'ask-ai-breakdown';
+              det.open = true;
+              const sum = document.createElement('summary');
+              sum.textContent = 'Score Breakdown (Auditable 100-pt Rubric)';
+              det.appendChild(sum);
+              const grid = document.createElement('div');
+              grid.className = 'ask-ai-bd-grid';
+              for (const b of lb.risk_breakdown) {
+                const row = document.createElement('div');
+                row.className = 'ask-ai-bd-row';
+                const lbl = document.createElement('span');
+                lbl.textContent = `${b.label}: ${b.reason}`;
+                const pts = document.createElement('span');
+                pts.className = 'ask-ai-bd-pts';
+                pts.textContent = `+${b.points}`;
+                row.appendChild(lbl);
+                row.appendChild(pts);
+                grid.appendChild(row);
+              }
+              det.appendChild(grid);
+              card.appendChild(det);
+            }
+
+            if (Array.isArray(lb.dependencies) && lb.dependencies.length) {
+              const depTitle = document.createElement('div');
+              depTitle.className = 'ask-ai-brief-sec-title';
+              depTitle.textContent = 'Grid Dependencies';
+              card.appendChild(depTitle);
+              const ul = document.createElement('ul');
+              ul.className = 'ask-ai-brief-list';
+              for (const dep of lb.dependencies) {
+                const li = document.createElement('li');
+                li.textContent = dep;
+                ul.appendChild(li);
+              }
+              card.appendChild(ul);
+            }
+
+            if (lb.outage_impact?.communities_and_grid || lb.outage_impact?.companies_and_load) {
+              const impTitle = document.createElement('div');
+              impTitle.className = 'ask-ai-brief-sec-title';
+              impTitle.textContent = 'Outage Impact (Region & Companies)';
+              card.appendChild(impTitle);
+              if (lb.outage_impact.communities_and_grid) {
+                const p1 = document.createElement('p');
+                p1.className = 'ask-ai-brief-text';
+                p1.textContent = `Region/Grid: ${lb.outage_impact.communities_and_grid}`;
+                card.appendChild(p1);
+              }
+              if (lb.outage_impact.companies_and_load) {
+                const p2 = document.createElement('p');
+                p2.className = 'ask-ai-brief-text';
+                p2.textContent = `Companies/Load: ${lb.outage_impact.companies_and_load}`;
+                card.appendChild(p2);
+              }
+            }
+
+            if (lb.protection_posture) {
+              const protTitle = document.createElement('div');
+              protTitle.className = 'ask-ai-brief-sec-title';
+              protTitle.textContent = 'Protection Posture';
+              const p3 = document.createElement('p');
+              p3.className = 'ask-ai-brief-text';
+              p3.textContent = lb.protection_posture;
+              card.appendChild(protTitle);
+              card.appendChild(p3);
+            }
+
+            resultEl.appendChild(card);
+          }
+          resultEl.appendChild(renderAskAnswerWithCitations(data.answer, data.citations));
+          if (data.verified_evidence?.nearest_assets?.length) {
+            const evCard = document.createElement('details');
+            evCard.className = 'ask-ai-verified-card';
+            const evSum = document.createElement('summary');
+            evSum.className = 'ask-ai-brief-sec-title';
+            evSum.style.cursor = 'pointer';
+            evSum.textContent = `Verified D1 Topology & Sources (${data.verified_evidence.nearest_assets.length})`;
+            evCard.appendChild(evSum);
+            for (const a of data.verified_evidence.nearest_assets) {
+              const rowBtn = document.createElement('button');
+              rowBtn.type = 'button';
+              rowBtn.className = 'ask-ai-ev-row';
+              rowBtn.onclick = () => focusMapFeature(a.kind, a.id, a.lat, a.lon);
+              const t = document.createElement('strong');
+              t.textContent = `${a.name}${a.distance_km != null ? ` (${a.distance_km} km)` : ''}`;
+              const m = document.createElement('span');
+              m.className = 'ask-ai-ev-meta';
+              m.textContent = `${a.metric} • ${a.owners || a.operator || a.region || 'D1'} • Src: ${a.source}${a.updated_at ? ` (${a.updated_at})` : ''}`;
+              rowBtn.appendChild(t);
+              rowBtn.appendChild(m);
+              evCard.appendChild(rowBtn);
+            }
+            resultEl.appendChild(evCard);
+          }
+          if (Array.isArray(data.citations) && data.citations.length) {
+            const list = document.createElement('div');
+            list.className = 'ask-ai-cites';
+            for (const c of data.citations) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ask-ai-cite-btn';
+              btn.onclick = () => focusMapFeature(c.kind, c.id, c.lat, c.lon);
+              const titleSpan = document.createElement('strong');
+              titleSpan.textContent = `${c.name} [${c.id}]`;
+              const subSpan = document.createElement('span');
+              subSpan.className = 'ask-ai-cite-sub';
+              subSpan.textContent = c.subtitle || c.kind;
+              btn.appendChild(titleSpan);
+              btn.appendChild(subSpan);
+              list.appendChild(btn);
+            }
+            resultEl.appendChild(list);
+          }
+          if (lastAskSuggestedFilters) {
+            const applyBtn = document.createElement('button');
+            applyBtn.type = 'button';
+            applyBtn.id = 'ask-ai-apply-filters';
+            applyBtn.className = 'ask-ai-apply-btn';
+            applyBtn.textContent = 'Apply Filters';
+            applyBtn.onclick = applyAskSuggestedFilters;
+            resultEl.appendChild(applyBtn);
+          }
+          resultEl.hidden = false;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = `Ask AI failed: ${err?.message || 'unknown error'}`;
+          statusEl.classList.add('error');
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    let areaBoxDrawActive = false;
+    let areaBoxDrawSource = 'bluf';
+    let areaBoxStartLatLng = null;
+    let areaBoxRectLayer = null;
+
+    function openAreaBlufPanel() {
+      const drawer = document.getElementById('ask-ai-drawer');
+      if (!drawer) return;
+      closeIntelDrawer();
+      drawer.hidden = false;
+      document.getElementById('ask-ai-btn')?.setAttribute('aria-expanded', 'true');
+      document.getElementById('area-bluf-btn')?.setAttribute('aria-expanded', 'true');
+      document.getElementById('area-bluf-capability')?.focus();
+    }
+
+    function printActiveBluf(mode = 'area') {
+      const isDaily = mode === 'daily';
+      const title = isDaily ? 'IESO Live + Daily Grid BLUF Brief' : 'Area & Capability Grid BLUF Brief';
+      const sourceNode = isDaily
+        ? document.getElementById('grid-brief-body')
+        : document.getElementById('ask-ai-result');
+      if (!sourceNode) return;
+
+      const clone = sourceNode.cloneNode(true);
+      clone.querySelectorAll('button, .bluf-print-btn').forEach((btn) => {
+        if (btn.classList.contains('bluf-print-btn')) btn.remove();
+      });
+
+      const ts = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+      const htmlDoc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escHtml(title)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #ffffff; margin: 24px auto; max-width: 820px; line-height: 1.5; padding: 0 16px; }
+  .print-toolbar { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #cbd5e1; }
+  .print-tool-btn { padding: 7px 14px; border-radius: 6px; border: 1px solid #0284c7; background: #0284c7; color: #ffffff; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .print-tool-btn.sec { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
+  .bluf-5-card, .ask-ai-brief-card, .ask-ai-verified-card, .brief-kpis, .brief-fuel-mix-wrap { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #f8fafc; }
+  .ask-ai-brief-sec-title, .brief-row-lbl { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #0369a1; margin-top: 8px; display: block; }
+  .ask-ai-prov-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #94a3b8; border-radius: 6px; margin-bottom: 12px; font-size: 12px; background: #f1f5f9; }
+  .ask-ai-verify-pill { font-weight: 800; }
+  .ask-ai-cites, .ask-ai-bd-grid { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .ask-ai-cite-btn, .ask-ai-ev-row, .ask-ai-inline-cite { border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; border-radius: 4px; padding: 4px 8px; text-align: left; font: inherit; font-size: 12px; }
+  .ask-ai-inline-cite { display: inline; padding: 1px 4px; font-weight: 700; }
+  .ask-ai-bd-row { display: flex; justify-content: space-between; font-size: 12px; border-bottom: 1px dashed #e2e8f0; padding: 2px 0; }
+  .brief-kpis { display: flex; gap: 16px; }
+  .brief-kpi-val { font-size: 18px; font-weight: 800; }
+  @media print { .print-toolbar { display: none !important; } body { margin: 0; } }
+</style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <button type="button" class="print-tool-btn" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" class="print-tool-btn sec" onclick="window.close()">Close Window</button>
+  </div>
+  <h1>${escHtml(title)}</h1>
+  <div class="meta">Generated ${escHtml(ts)} • Source: North American Grid Topology &amp; IESO Telemetry (D1 Verified)</div>
+  <div id="print-content">${clone.innerHTML}</div>
+  <script>setTimeout(function(){ try { window.print(); } catch(e){} }, 250);<\/script>
+</body>
+</html>`;
+
+      const win = window.open('', '_blank', 'width=900,height=780,noopener=no');
+      if (win && win.document) {
+        win.document.open();
+        win.document.write(htmlDoc);
+        win.document.close();
+        win.focus();
+      } else {
+        // Fallback if popup blocker prevents new window: download clean HTML file
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `grid_bluf_${Date.now()}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    }
+
+    function stopAreaBoxDraw() {
+      areaBoxDrawActive = false;
+      areaBoxStartLatLng = null;
+      const drawBtn = document.getElementById('area-draw-box-btn');
+      if (drawBtn) {
+        drawBtn.classList.remove('drawing');
+        drawBtn.setAttribute('aria-pressed', 'false');
+        drawBtn.textContent = 'Draw Box';
+      }
+      const expDrawBtn = document.getElementById('export-draw-box-btn');
+      if (expDrawBtn) {
+        expDrawBtn.classList.remove('drawing');
+        expDrawBtn.setAttribute('aria-pressed', 'false');
+        expDrawBtn.textContent = 'Draw Box';
+      }
+      if (map) {
+        map.dragging.enable();
+        const container = map.getContainer();
+        if (container) container.style.cursor = '';
+        map.off('mousedown', onAreaBoxMouseDown);
+        map.off('mousemove', onAreaBoxMouseMove);
+        map.off('mouseup', onAreaBoxMouseUp);
+      }
+    }
+
+    function onAreaBoxMouseDown(e) {
+      if (!areaBoxDrawActive || !map) return;
+      areaBoxStartLatLng = e.latlng;
+      if (areaBoxRectLayer) {
+        map.removeLayer(areaBoxRectLayer);
+        areaBoxRectLayer = null;
+      }
+      areaBoxRectLayer = L.rectangle([areaBoxStartLatLng, areaBoxStartLatLng], {
+        color: '#38bdf8',
+        weight: 2,
+        fillColor: '#0284c7',
+        fillOpacity: 0.16,
+        dashArray: '5,4',
+        interactive: false
+      }).addTo(map);
+      const clrBtn = document.getElementById('area-clear-box-btn');
+      if (clrBtn) clrBtn.hidden = false;
+      const expClrBtn = document.getElementById('export-clear-box-btn');
+      if (expClrBtn) expClrBtn.hidden = false;
+    }
+
+    function syncExportBoxUi(preferDrawn = false) {
+      const scopeSel = document.getElementById('export-scope-select');
+      const hasBox = Boolean(areaBoxRectLayer);
+      const expClrBtn = document.getElementById('export-clear-box-btn');
+      if (expClrBtn) expClrBtn.hidden = !hasBox;
+      if (scopeSel) {
+        const drawnOpt = scopeSel.querySelector('option[value="drawn_box"]');
+        if (drawnOpt) drawnOpt.disabled = !hasBox;
+        if (hasBox && preferDrawn) {
+          scopeSel.value = 'drawn_box';
+        } else if (!hasBox && scopeSel.value === 'drawn_box') {
+          scopeSel.value = 'filtered_map';
+        }
+      }
+      if (typeof updateExportCountPreview === 'function') {
+        updateExportCountPreview();
+      }
+    }
+
+    function clearAreaBox() {
+      if (areaBoxRectLayer && map) {
+        map.removeLayer(areaBoxRectLayer);
+      }
+      areaBoxRectLayer = null;
+      const clrBtn = document.getElementById('area-clear-box-btn');
+      if (clrBtn) clrBtn.hidden = true;
+      syncExportBoxUi(false);
+    }
+
+    function onAreaBoxMouseMove(e) {
+      if (!areaBoxDrawActive || !areaBoxStartLatLng || !areaBoxRectLayer) return;
+      areaBoxRectLayer.setBounds([areaBoxStartLatLng, e.latlng]);
+    }
+
+    function onAreaBoxMouseUp(e) {
+      if (!areaBoxDrawActive || !areaBoxStartLatLng || !map) return;
+      const src = areaBoxDrawSource;
+      const b = L.latLngBounds(areaBoxStartLatLng, e.latlng);
+      stopAreaBoxDraw();
+      const latSpan = Math.abs(b.getNorth() - b.getSouth());
+      const lngSpan = Math.abs(b.getEast() - b.getWest());
+      if (latSpan < 0.02 && lngSpan < 0.02) {
+        clearAreaBox();
+        const statusEl = document.getElementById('ask-ai-status');
+        if (statusEl) statusEl.textContent = 'Box too small — drag a wider area or click Brief Current View.';
+        return;
+      }
+      syncExportBoxUi(true);
+      if (src !== 'export') {
+        runAreaBlufFromBounds({
+          north: b.getNorth(),
+          south: b.getSouth(),
+          east: b.getEast(),
+          west: b.getWest()
+        });
+      }
+    }
+
+    function toggleAreaBoxDraw(source = 'bluf') {
+      if (!map) return;
+      if (areaBoxDrawActive) {
+        stopAreaBoxDraw();
+        return;
+      }
+      areaBoxDrawActive = true;
+      areaBoxDrawSource = source;
+      const drawBtn = document.getElementById(source === 'export' ? 'export-draw-box-btn' : 'area-draw-box-btn');
+      if (drawBtn) {
+        drawBtn.classList.add('drawing');
+        drawBtn.setAttribute('aria-pressed', 'true');
+        drawBtn.textContent = 'Cancel Draw';
+      }
+      const statusEl = document.getElementById('ask-ai-status');
+      if (statusEl && source !== 'export') {
+        statusEl.textContent = 'Drag a rectangle on the map to generate an Area BLUF...';
+        statusEl.classList.remove('error');
+      }
+      map.dragging.disable();
+      const container = map.getContainer();
+      if (container) container.style.cursor = 'crosshair';
+      map.on('mousedown', onAreaBoxMouseDown);
+      map.on('mousemove', onAreaBoxMouseMove);
+      map.on('mouseup', onAreaBoxMouseUp);
+    }
+
+    function runAreaBlufFromViewport() {
+      if (!map) return;
+      if (areaBoxDrawActive) stopAreaBoxDraw();
+      const b = map.getBounds();
+      if (areaBoxRectLayer) {
+        map.removeLayer(areaBoxRectLayer);
+        areaBoxRectLayer = null;
+      }
+      runAreaBlufFromBounds({
+        north: b.getNorth(),
+        south: b.getSouth(),
+        east: b.getEast(),
+        west: b.getWest()
+      });
+    }
+
+    async function runAreaBlufFromBounds(bounds) {
+      const cap = document.getElementById('area-bluf-capability')?.value || 'all';
+      const statusEl = document.getElementById('ask-ai-status');
+      const resultEl = document.getElementById('ask-ai-result');
+      const viewBtn = document.getElementById('area-view-bluf-btn');
+      if (viewBtn) viewBtn.disabled = true;
+      if (statusEl) {
+        statusEl.textContent = `Generating Area BLUF (${cap}) from D1 topology...`;
+        statusEl.classList.remove('error');
+      }
+      if (resultEl) resultEl.hidden = true;
+
+      try {
+        const res = await fetch('/api/area-bluf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bounds, capability: cap })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || `HTTP ${res.status}`);
+        }
+        if (statusEl) {
+          statusEl.textContent = `Area BLUF (${data.capability}) • Model: ${data.model_id || 'Workers AI'}`;
+        }
+        if (resultEl) {
+          resultEl.innerHTML = '';
+
+          const prov = document.createElement('div');
+          prov.className = 'ask-ai-prov-bar';
+          const pill = document.createElement('span');
+          const isPass = data.verification?.passed !== false;
+          pill.className = `ask-ai-verify-pill ${isPass ? 'pass' : 'fallback'}`;
+          pill.textContent = isPass ? '✓ VERIFIED D1 GROUNDED' : '⚠ VERIFIED D1 ONLY';
+          prov.appendChild(pill);
+          const scopeSpan = document.createElement('span');
+          scopeSpan.textContent = data.scope_summary || '';
+          prov.appendChild(scopeSpan);
+          const printBtn = document.createElement('button');
+          printBtn.type = 'button';
+          printBtn.id = 'area-bluf-print-btn';
+          printBtn.className = 'bluf-print-btn';
+          printBtn.textContent = 'Print BLUF';
+          printBtn.onclick = printActiveBluf;
+          prov.appendChild(printBtn);
+          const areaCsvBtn = document.createElement('button');
+          areaCsvBtn.type = 'button';
+          areaCsvBtn.id = 'area-bluf-csv-btn';
+          areaCsvBtn.className = 'bluf-print-btn';
+          areaCsvBtn.textContent = 'CSV';
+          areaCsvBtn.onclick = () => exportAreaBoxData('csv', bounds, cap);
+          prov.appendChild(areaCsvBtn);
+          const areaGeoBtn = document.createElement('button');
+          areaGeoBtn.type = 'button';
+          areaGeoBtn.id = 'area-bluf-geojson-btn';
+          areaGeoBtn.className = 'bluf-print-btn';
+          areaGeoBtn.textContent = 'GeoJSON';
+          areaGeoBtn.onclick = () => exportAreaBoxData('geojson', bounds, cap);
+          prov.appendChild(areaGeoBtn);
+          resultEl.appendChild(prov);
+
+          const card = document.createElement('div');
+          card.className = 'bluf-5-card';
+          const sections = [
+            ['1. BLUF (Bottom Line)', data.bluf?.bluf],
+            ['2. Capacity & Fuel Mix', data.bluf?.capacity_and_fuel],
+            ['3. Dependencies & Station Risks', data.bluf?.dependencies_and_risks],
+            ['4. Affected Operators & Regions', data.bluf?.affected_operators_and_regions],
+            ['5. Watch Posture', data.bluf?.watch_posture],
+          ];
+          for (const [title, text] of sections) {
+            if (!text) continue;
+            const hdr = document.createElement('div');
+            hdr.className = 'ask-ai-brief-sec-title';
+            hdr.textContent = title;
+            card.appendChild(hdr);
+            card.appendChild(renderAskAnswerWithCitations(text, data.citations || []));
+          }
+          resultEl.appendChild(card);
+
+          if (data.rollup?.top_risk_stations?.length) {
+            const list = document.createElement('div');
+            list.className = 'ask-ai-cites';
+            for (const st of data.rollup.top_risk_stations) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ask-ai-cite-btn';
+              btn.onclick = () => focusMapFeature(st.kind, st.id, st.lat, st.lon);
+              const t = document.createElement('strong');
+              t.textContent = `${st.name} • ${st.risk_score}/100 (${st.risk_level})`;
+              const s = document.createElement('span');
+              s.className = 'ask-ai-cite-sub';
+              s.textContent = `${st.metric} • ${st.owners || st.operator || st.region || 'D1'} • Src: ${st.source}`;
+              btn.appendChild(t);
+              btn.appendChild(s);
+              list.appendChild(btn);
+            }
+            resultEl.appendChild(list);
+          }
+          resultEl.hidden = false;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = `Area BLUF failed: ${err?.message || 'unknown error'}`;
+          statusEl.classList.add('error');
+        }
+      } finally {
+        if (viewBtn) viewBtn.disabled = false;
+      }
+    }
+
+    function downloadBlobFile(contentStr, mimeType, filename) {
+      const blob = new Blob([contentStr], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
+    }
+
+    function getFeatureLatLon(f) {
+      const g = f?.geometry;
+      const p = f?.properties || {};
+      if (g?.type === 'Point' && Array.isArray(g.coordinates)) {
+        return [Number(g.coordinates[1]), Number(g.coordinates[0])];
+      }
+      if (g?.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length) {
+        const mid = g.coordinates[Math.floor(g.coordinates.length / 2)];
+        return [Number(mid[1]), Number(mid[0])];
+      }
+      if (g?.type === 'MultiLineString' && Array.isArray(g.coordinates) && g.coordinates[0]?.length) {
+        const mid = g.coordinates[0][Math.floor(g.coordinates[0].length / 2)];
+        return [Number(mid[1]), Number(mid[0])];
+      }
+      return [Number(p.lat), Number(p.lon)];
+    }
+
+    function inBoxBounds(lat, lon, box) {
+      if (!box) return true;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      return lat <= box.north && lat >= box.south && lon <= box.east && lon >= box.west;
+    }
+
+    function matchesCapabilityExport(rec, cap) {
+      const c = String(cap || 'all').toLowerCase();
+      if (c === 'all') return true;
+      const fuel = String(rec.fuel || '').toLowerCase();
+      const cat = String(rec.fuel_or_category || '').toLowerCase();
+      const nm = String(rec.name || '').toLowerCase();
+      if (c === 'nuclear') return /nuclear|smr/.test(fuel) || /nuclear|smr/.test(cat) || /pickering|darlington|bruce/.test(nm);
+      if (c === 'gas') return rec.layer_type === 'gas' || /gas/.test(fuel) || /gas|pipeline/.test(cat);
+      if (c === 'hydro') return /hydro/.test(fuel) || /hydro/.test(cat);
+      if (c === 'grid') return rec.layer_type === 'sub' || rec.layer_type === 'line';
+      if (c === 'datacenters') return rec.layer_type === 'dc';
+      if (c === 'future') return rec.layer_type === 'future';
+      return true;
+    }
+
+    function collectExportItems({ scope = 'filtered_map', typeFilter = 'all', explicitBounds = null, capability = 'all', ignoreLayerMaster = false } = {}) {
+      let box = explicitBounds;
+      if (!box && scope === 'drawn_box' && areaBoxRectLayer) {
+        const b = areaBoxRectLayer.getBounds();
+        box = { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() };
+      } else if (!box && scope === 'viewport' && map) {
+        const b = map.getBounds();
+        box = { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() };
+      }
+
+      const q = (document.getElementById('hud-global-search')?.value || document.getElementById('drawer-search')?.value || '').trim().toLowerCase();
+      const items = [];
+      const pushFeature = (layerType, f, extra = {}) => {
+        if (typeFilter !== 'all' && typeFilter !== layerType) return;
+        const p = f.properties || {};
+        const [lat, lon] = getFeatureLatLon(f);
+        if (!inBoxBounds(lat, lon, box)) return;
+        const row = {
+          id: p.id || '',
+          layer_type: layerType,
+          name: p.name || '',
+          fuel_or_category: extra.fuel_or_category ?? (p.fuel || p.category || p.line_type || p.system || p.substation_type || p.dc_type || ''),
+          mw: extra.mw ?? (p.capacity_mw ?? p.mw ?? p.mw_delta ?? ''),
+          voltage_kv: p.voltage_kv ?? '',
+          unit_count: p.unit_count ?? '',
+          status: p.status || p.stage || '',
+          statutory_status: p.statutory_status || '',
+          regulator_name: p.regulator_name || '',
+          operator: p.operator || p.proponent || '',
+          owners: p.owners || '',
+          tickers: p.tickers || '',
+          region: p.metro || p.state || p.region || '',
+          corridor: p.corridor || '',
+          lat: Number.isFinite(lat) ? Number(lat.toFixed(5)) : '',
+          lon: Number.isFinite(lon) ? Number(lon.toFixed(5)) : '',
+          source: p.source || '',
+          updated_at: p.updated_at ? String(p.updated_at).slice(0, 10) : '',
+          fuel: p.fuel || '',
+          feature: f,
+        };
+        if (q) {
+          const hay = `${row.id} ${row.name} ${row.operator} ${row.owners} ${row.tickers} ${row.region} ${row.fuel_or_category}`.toLowerCase();
+          if (!hay.includes(q)) return;
+        }
+        if (!matchesCapabilityExport(row, capability)) return;
+        items.push(row);
+      };
+
+      if (ignoreLayerMaster || filterState.master.plants) {
+        for (const f of PLANTS_DATA?.features || []) {
+          const p = f.properties || {};
+          if (!ignoreLayerMaster) {
+            if (filterState.fuels && filterState.fuels[p.fuel] === false) continue;
+            if ((p.capacity_mw || 0) < (filterState.minMW || 0)) continue;
+            if (filterState.country !== 'ALL' && p.country !== filterState.country) continue;
+            if (filterState.status !== 'ALL' && p.status !== filterState.status) continue;
+            if (filterState.regions && filterState.regions.size && p.state && !filterState.regions.has(p.state)) continue;
+          }
+          pushFeature('plant', f);
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.substations) {
+        for (const f of SUBSTATIONS_DATA?.features || []) {
+          const p = f.properties || {};
+          if (!ignoreLayerMaster && filterState.country !== 'ALL' && p.country && p.country !== filterState.country) continue;
+          pushFeature('sub', f);
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.datacenters) {
+        for (const f of DATACENTERS_DATA?.features || []) {
+          const p = f.properties || {};
+          if (!ignoreLayerMaster && filterState.country !== 'ALL' && p.country && p.country !== filterState.country) continue;
+          pushFeature('dc', f);
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.lines) {
+        for (const f of LINES_DATA?.features || []) {
+          pushFeature('line', f);
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.enbridge) {
+        for (const f of ENBRIDGE_DATA?.features || []) {
+          pushFeature('gas', f, { fuel_or_category: f.properties?.system || 'Enbridge' });
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.tcMainline) {
+        for (const f of TC_MAINLINE_DATA?.features || []) {
+          pushFeature('gas', f, { fuel_or_category: f.properties?.system || 'TC Canadian Mainline' });
+        }
+      }
+      if (ignoreLayerMaster || filterState.master.futureProjects) {
+        for (const f of FUTURE_PROJECTS_DATA?.features || []) {
+          pushFeature('future', f);
+        }
+      }
+
+      items.sort((a, b) => {
+        if (a.layer_type !== b.layer_type) return a.layer_type.localeCompare(b.layer_type);
+        const diff = (Number(b.mw) || Number(b.voltage_kv) || 0) - (Number(a.mw) || Number(a.voltage_kv) || 0);
+        if (diff !== 0) return diff;
+        return String(a.name).localeCompare(String(b.name));
+      });
+      return items;
+    }
+
+    function csvEscape(v) {
+      const s = String(v ?? '');
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function runExportDownload(items, format, tag = 'filtered') {
+      const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      if (format === 'csv') {
+        const cols = [
+          'id', 'layer_type', 'name', 'fuel_or_category', 'mw', 'voltage_kv', 'unit_count',
+          'status', 'statutory_status', 'regulator_name', 'operator', 'owners', 'tickers',
+          'region', 'corridor', 'lat', 'lon', 'source', 'updated_at'
+        ];
+        const lines = [cols.join(',')];
+        for (const it of items) {
+          lines.push(cols.map((c) => csvEscape(it[c])).join(','));
+        }
+        downloadBlobFile(lines.join('\r\n'), 'text/csv;charset=utf-8', `power_grid_${tag}_${ts}.csv`);
+      } else {
+        const fc = {
+          type: 'FeatureCollection',
+          metadata: {
+            exported_at: new Date().toISOString(),
+            scope: tag,
+            total_features: items.length
+          },
+          features: items.map((it) => ({
+            type: 'Feature',
+            geometry: it.feature?.geometry || (Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lon)) ? { type: 'Point', coordinates: [Number(it.lon), Number(it.lat)] } : null),
+            properties: {
+              id: it.id,
+              layer_type: it.layer_type,
+              name: it.name,
+              fuel_or_category: it.fuel_or_category,
+              mw: it.mw,
+              voltage_kv: it.voltage_kv,
+              unit_count: it.unit_count,
+              status: it.status,
+              statutory_status: it.statutory_status,
+              regulator_name: it.regulator_name,
+              operator: it.operator,
+              owners: it.owners,
+              tickers: it.tickers,
+              region: it.region,
+              corridor: it.corridor,
+              source: it.source,
+              updated_at: it.updated_at
+            }
+          }))
+        };
+        downloadBlobFile(JSON.stringify(fc, null, 2), 'application/geo+json;charset=utf-8', `power_grid_${tag}_${ts}.geojson`);
+      }
+    }
+
+    function toggleExportPopover() {
+      const pop = document.getElementById('export-popover');
+      const btn = document.getElementById('pierre-export-btn');
+      if (!pop) return;
+      if (pop.hidden) {
+        const scopeSel = document.getElementById('export-scope-select');
+        if (scopeSel) {
+          const drawnOpt = scopeSel.querySelector('option[value="drawn_box"]');
+          if (drawnOpt) drawnOpt.disabled = !areaBoxRectLayer;
+          scopeSel.value = areaBoxRectLayer ? 'drawn_box' : 'filtered_map';
+        }
+        pop.hidden = false;
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+        updateExportCountPreview();
+        document.getElementById('export-scope-select')?.focus();
+      } else {
+        closeExportPopover();
+      }
+    }
+
+    function closeExportPopover() {
+      const pop = document.getElementById('export-popover');
+      const btn = document.getElementById('pierre-export-btn');
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function updateExportCountPreview() {
+      const scope = document.getElementById('export-scope-select')?.value || 'filtered_map';
+      const typeFilter = document.getElementById('export-type-select')?.value || 'all';
+      const items = collectExportItems({ scope, typeFilter });
+      const el = document.getElementById('export-count-preview');
+      if (el) el.textContent = `${items.length} asset${items.length === 1 ? '' : 's'} ready`;
+    }
+
+    function exportFilteredData(format) {
+      const scope = document.getElementById('export-scope-select')?.value || 'filtered_map';
+      const typeFilter = document.getElementById('export-type-select')?.value || 'all';
+      const items = collectExportItems({ scope, typeFilter });
+      runExportDownload(items, format, `${scope}_${typeFilter}`);
+      closeExportPopover();
+    }
+
+    function exportAreaBoxData(format, bounds, capability) {
+      const items = collectExportItems({
+        scope: 'drawn_box',
+        typeFilter: 'all',
+        explicitBounds: bounds,
+        capability: capability || 'all',
+        ignoreLayerMaster: true
+      });
+      runExportDownload(items, format, `area_${capability || 'all'}`);
+    }
 
   </script>
 </body>

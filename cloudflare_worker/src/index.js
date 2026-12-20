@@ -5,7 +5,7 @@ import {
   timingSafeEqualStrings,
   verifySessionCookie,
 } from "./auth.js";
-import { isWithinFreshnessWindow, resolveGridBriefWithFallback } from "./brief.js";
+import { answerGridQuery, generateAreaBluf, isWithinFreshnessWindow, resolveGridBriefWithFallback } from "./brief.js";
 import { handleHifldHvLines } from "./gis.js";
 import { fetchIesoTelemetry, mergeLastKnownGoodTelemetry } from "./ieso.js";
 import { loadMarketSignalsFromDb } from "./signals.js";
@@ -804,6 +804,66 @@ export default {
           "Cache-Control": "private, max-age=300",
           Vary: "Cookie, Authorization",
         });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/ask") {
+        if (!(await isAuthenticated(request, env))) {
+          return jsonResponse({ error: "auth_required" }, 401, { "Cache-Control": "no-store" });
+        }
+        let body = null;
+        try {
+          body = await request.json();
+        } catch {
+          return jsonResponse({ ok: false, error: "invalid_json" }, 400, { "Cache-Control": "no-store" });
+        }
+        const focusAsset =
+          body?.focus_asset && typeof body.focus_asset === "object" && !Array.isArray(body.focus_asset)
+            ? body.focus_asset
+            : null;
+        let query = typeof body?.query === "string" ? body.query.replace(/\s+/g, " ").trim() : "";
+        if (!query && focusAsset?.name) {
+          query = `Provide a full threat, dependency, and outage-impact brief for ${String(focusAsset.name).slice(0, 120)}`;
+        }
+        if (!query || query.length > 300) {
+          return jsonResponse({ ok: false, error: "query_must_be_1_to_300_chars" }, 400, { "Cache-Control": "no-store" });
+        }
+        try {
+          const result = await answerGridQuery(env, query, focusAsset);
+          return jsonResponse(result, 200, { "Cache-Control": "no-store" });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(JSON.stringify({ event: "ask_grid_error", error: msg }));
+          return jsonResponse({ ok: false, error: "ai_query_failed", detail: msg }, 502, {
+            "Cache-Control": "no-store",
+          });
+        }
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/area-bluf") {
+        if (!(await isAuthenticated(request, env))) {
+          return jsonResponse({ error: "auth_required" }, 401, { "Cache-Control": "no-store" });
+        }
+        let body = null;
+        try {
+          body = await request.json();
+        } catch {
+          return jsonResponse({ ok: false, error: "invalid_json" }, 400, { "Cache-Control": "no-store" });
+        }
+        const capability = typeof body?.capability === "string" ? body.capability.trim().toLowerCase() : "all";
+        const allowedCaps = new Set(["all", "nuclear", "gas", "hydro", "grid", "datacenters", "future"]);
+        if (!allowedCaps.has(capability)) {
+          return jsonResponse({ ok: false, error: "invalid_capability" }, 400, { "Cache-Control": "no-store" });
+        }
+        try {
+          const result = await generateAreaBluf(env, body?.bounds, capability);
+          return jsonResponse(result, 200, { "Cache-Control": "no-store" });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(JSON.stringify({ event: "area_bluf_error", error: msg }));
+          return jsonResponse({ ok: false, error: "area_bluf_failed", detail: msg }, 400, {
+            "Cache-Control": "no-store",
+          });
+        }
       }
 
       if (request.method === "GET" && url.pathname === "/api/snapshot") {
